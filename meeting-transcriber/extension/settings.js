@@ -1,10 +1,17 @@
 // Shared defaults for every extension page.
 export const DEFAULT_SETTINGS = {
+  // Speech-to-text: any OpenAI-compatible /audio/transcriptions server (local or cloud).
+  sttBaseUrl: "http://localhost:8000/v1",
+  sttModel: "Systran/faster-distil-whisper-small.en",
   sttApiKey: "",
-  sttBaseUrl: "https://api.openai.com/v1",
-  sttModel: "gpt-4o-transcribe",
   chunkSeconds: 20,
   silenceThreshold: 0.004,
+  // Organizing: "local" = OpenAI-compatible chat server (Ollama, LM Studio, llama.cpp…), "claude" = Anthropic API.
+  llmProvider: "local",
+  localBaseUrl: "http://localhost:11434/v1",
+  localModel: "",
+  localApiKey: "",
+  localChunkChars: 12000,
   anthropicApiKey: "",
   claudeModel: "claude-opus-5-5",
   summaryLanguage: "zh-TW",

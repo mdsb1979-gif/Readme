@@ -1,40 +1,6 @@
 // Bundled by esbuild into extension/lib/summarize.js (npm run build).
 import Anthropic from "@anthropic-ai/sdk";
-
-const LANG = {
-  "zh-TW": "以繁體中文（台灣用語）撰寫。專有名詞、藥名、技術名詞第一次出現時保留英文原文，例如「門檻值（threshold）」。",
-  en: "Write in English.",
-  bilingual: "每一個重點先寫英文，下一行再寫繁體中文翻譯（台灣用語）。",
-};
-
-const SYSTEM = `You organize transcripts of virtual meetings, webinars and online lectures.
-The transcript was produced by automatic speech recognition from tab audio, in chunks of
-about 20 seconds. Expect recognition errors (especially names, drug names, acronyms and
-numbers), sentences cut at chunk boundaries, and no speaker labels.
-Stay faithful to what was said. Do not add facts that are not in the transcript. When
-something is unclear or possibly mis-recognised, say so instead of guessing.`;
-
-const TASKS = {
-  summary: `Organise this meeting into structured notes with these Markdown sections
-(omit a section only if there is genuinely nothing for it):
-
-## 會議概要 / Overview — 3–5 sentences: purpose, main conclusions.
-## 重點內容 / Key points — grouped by topic with ### sub-headings; keep concrete numbers,
-   data, dosages, dates, study names and the timestamps [mm:ss] where they were said.
-## 決議事項 / Decisions
-## 待辦事項 / Action items — who / what / by when, if stated.
-## 問答與待釐清 / Q&A and open questions
-## 專有名詞 / Glossary — English term — explanation.
-## 可能的辨識錯誤 / Possible transcription errors — word in transcript → likely intended word.
-
-Use the section names in the output language only.`,
-  clean: `Rewrite this transcript into a clean, readable English transcript:
-fix punctuation and capitalisation, join sentences split across chunks, split into
-paragraphs by topic, and correct obvious recognition errors (mark each correction as
-"corrected [original]"). Keep the [mm:ss] timestamp at the start of each paragraph.
-Do not summarise, shorten or reorder the content. Ignore the output-language rule:
-this output is always English.`,
-};
+import { SYSTEM, SUMMARY_TASK, CLEAN_TASK, userPrompt } from "../extension/prompts.js";
 
 /**
  * Stream a Claude summary of the transcript.
@@ -56,10 +22,7 @@ export async function summarize({ apiKey, model, language, mode, title, transcri
       messages: [
         {
           role: "user",
-          content:
-            `<meeting_title>${title || "(untitled)"}</meeting_title>\n` +
-            `<transcript>\n${transcript}\n</transcript>\n\n` +
-            `${TASKS[mode] || TASKS.summary}\n\nOutput language: ${LANG[language] || LANG["zh-TW"]}`,
+          content: userPrompt({ title, body: transcript, task: mode === "clean" ? CLEAN_TASK : SUMMARY_TASK, language }),
         },
       ],
     },

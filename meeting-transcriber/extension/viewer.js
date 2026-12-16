@@ -1,5 +1,8 @@
 import { getSettings, fmtTime } from "./settings.js";
-import { summarize, describeError } from "./lib/summarize.js";
+import { summarizeLocal, describeLocalError } from "./local-llm.js";
+
+// The Claude bundle (~450 KB) is loaded only when Claude is selected.
+const loadClaude = () => import("./lib/summarize.js");
 
 const $ = (id) => document.getElementById(id);
 let segments = [];
@@ -61,7 +64,7 @@ function mdToHtml(md) {
 }
 
 function renderSummary() {
-  $("summary").innerHTML = summary.text ? mdToHtml(summary.text) : '<p class="empty">按上方按鈕，用 Claude 整理目前的逐字稿（錄製中也可以先整理一次）。</p>';
+  $("summary").innerHTML = summary.text ? mdToHtml(summary.text) : '<p class="empty">按上方按鈕整理目前的逐字稿（錄製中也可以先整理一次）。</p>';
 }
 
 async function load() {
@@ -124,30 +127,48 @@ $("cancel").onclick = () => controller?.abort();
 
 async function run(mode) {
   const settings = await getSettings();
-  if (!settings.anthropicApiKey) { $("summaryStatus").textContent = "請先到設定填入 Anthropic API key。"; return; }
+  const local = settings.llmProvider !== "claude";
+  if (local && !settings.localModel) { $("summaryStatus").textContent = "請先到設定選擇本機模型。"; return; }
+  if (!local && !settings.anthropicApiKey) { $("summaryStatus").textContent = "請先到設定填入 Anthropic API key。"; return; }
   if (!segments.length) { $("summaryStatus").textContent = "目前沒有逐字稿可整理。"; return; }
   controller = new AbortController();
   summary = { text: "", mode };
   ["runSummary", "runClean"].forEach((id) => ($(id).disabled = true));
   $("cancel").hidden = false;
-  $("summaryStatus").textContent = `Claude 整理中（${settings.claudeModel}），長會議可能需要一兩分鐘…`;
+  const modelName = local ? settings.localModel : settings.claudeModel;
+  $("summaryStatus").textContent = `整理中（${modelName}）${local ? "，本機模型速度取決於你的電腦，長會議可能要數分鐘" : ""}…`;
   renderSummary();
+  const common = {
+    language: settings.summaryLanguage,
+    mode,
+    title: state.tabTitle,
+    transcript: transcriptText(),
+    signal: controller.signal,
+    onText: (delta) => { summary.text += delta; renderSummary(); },
+  };
+  let describe = describeLocalError;
   try {
-    const result = await summarize({
-      apiKey: settings.anthropicApiKey,
-      model: settings.claudeModel,
-      language: settings.summaryLanguage,
-      mode,
-      title: state.tabTitle,
-      transcript: transcriptText(),
-      signal: controller.signal,
-      onText: (delta) => { summary.text += delta; renderSummary(); },
-    });
+    let result;
+    if (local) {
+      result = await summarizeLocal({
+        ...common,
+        baseUrl: settings.localBaseUrl,
+        apiKey: settings.localApiKey,
+        model: settings.localModel,
+        chunkChars: settings.localChunkChars,
+        onStatus: (t) => ($("summaryStatus").textContent = t),
+      });
+    } else {
+      const claude = await loadClaude();
+      describe = claude.describeError;
+      result = await claude.summarize({ ...common, apiKey: settings.anthropicApiKey, model: settings.claudeModel });
+    }
     $("summaryStatus").textContent =
-      `完成（${result.model}，依據 ${segments.length} 段逐字稿）` + (result.truncated ? "・輸出達長度上限，內容可能不完整" : "");
+      `完成（${result.model}，依據 ${segments.length} 段逐字稿${result.parts > 1 ? `，分 ${result.parts} 部分處理` : ""}）` +
+      (result.truncated ? "・有輸出達到長度上限，內容可能不完整" : "");
     await chrome.storage.local.set({ summary: { ...summary, updatedAt: Date.now() } });
   } catch (e) {
-    $("summaryStatus").textContent = describeError(e);
+    $("summaryStatus").textContent = describe(e);
   } finally {
     controller = null;
     ["runSummary", "runClean"].forEach((id) => ($(id).disabled = false));

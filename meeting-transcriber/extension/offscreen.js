@@ -134,11 +134,18 @@ async function transcribe(blob) {
   // The tail of the previous chunk helps the model continue sentences cut at the boundary.
   if (lastText) fd.append("prompt", lastText.slice(-300));
   const base = settings.sttBaseUrl.replace(/\/+$/, "");
-  const res = await fetch(`${base}/audio/transcriptions`, {
+  let res;
+  try {
+    res = await fetch(`${base}/audio/transcriptions`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${settings.sttApiKey}` },
+    headers: settings.sttApiKey ? { Authorization: `Bearer ${settings.sttApiKey}` } : {},
     body: fd,
-  });
+    });
+  } catch {
+    const err = new Error(`無法連到語音辨識伺服器 ${base}，請確認已啟動。`);
+    err.status = 0;
+    throw err;
+  }
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     const err = new Error(`HTTP ${res.status} ${body.slice(0, 200)}`);

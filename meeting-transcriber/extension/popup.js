@@ -23,8 +23,8 @@ async function render() {
     const dot = document.createElement("span");
     dot.className = "dot";
     $("status").append(dot, `錄製中 ${fmtTime(Date.now() - state.startedAt)}・${segments.length} 段`);
-  } else if (!settings.sttApiKey) {
-    $("status").textContent = "尚未設定語音辨識 API key，請先按「設定」。";
+  } else if (!settings.sttBaseUrl) {
+    $("status").textContent = "尚未設定語音辨識伺服器，請先按「設定」。";
   } else {
     $("status").textContent = "在會議分頁按「開始」即可擷取該分頁聲音。";
   }

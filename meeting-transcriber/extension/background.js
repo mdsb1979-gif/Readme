@@ -38,7 +38,10 @@ function setBadge(on) {
 
 async function startCapture(tab) {
   const settings = await getSettings();
-  if (!settings.sttApiKey) throw new Error("請先到「設定」填入語音辨識 API key。");
+  if (!settings.sttBaseUrl) throw new Error("請先到「設定」填入語音辨識 API 位址。");
+  if (/api\.openai\.com/.test(settings.sttBaseUrl) && !settings.sttApiKey) {
+    throw new Error("使用 OpenAI 語音辨識需要 API key，請到「設定」填入。");
+  }
   const { state } = await chrome.storage.local.get("state");
   if (state?.recording) throw new Error("已經在錄製中。");
 
