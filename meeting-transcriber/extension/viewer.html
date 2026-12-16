@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>會議逐字稿</title><link rel="stylesheet" href="common.css">
+<style>
+  body { display: flex; flex-direction: column; height: 100vh; }
+  header { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .tabs { display: flex; border-bottom: 1px solid var(--line); }
+  .tabs button { border: 0; border-radius: 0; background: none; padding: 8px 14px; border-bottom: 2px solid transparent; }
+  .tabs button.active { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+  main { flex: 1; overflow: auto; padding: 12px 14px; }
+  .seg { margin: 0 0 10px; }
+  .seg time { color: var(--muted); font-variant-numeric: tabular-nums; margin-right: 8px; font-size: 12px; }
+  #summary h2 { font-size: 16px; margin: 18px 0 6px; } #summary h3 { font-size: 14px; margin: 12px 0 4px; }
+  #summary ul { padding-left: 20px; margin: 4px 0; } #summary p { margin: 6px 0; }
+  .empty { color: var(--muted); text-align: center; margin-top: 40px; }
+</style></head>
+<body>
+  <header>
+    <h1 id="title">會議逐字稿</h1>
+    <div id="status" class="muted"></div>
+    <div id="error" class="error"></div>
+    <div class="bar">
+      <button id="stop" class="danger" hidden>停止擷取</button>
+      <button id="copy">複製逐字稿</button>
+      <button id="dlTxt">下載逐字稿 .txt</button>
+      <button id="dlMd">下載全部 .md</button>
+      <button id="clear">清除</button>
+    </div>
+  </header>
+  <nav class="tabs">
+    <button data-tab="transcript" class="active">英文逐字稿</button>
+    <button data-tab="summary">Claude 整理</button>
+  </nav>
+  <main>
+    <section id="transcriptPane">
+      <label style="display:flex;gap:6px;align-items:center;font-weight:400;margin:0 0 8px">
+        <input type="checkbox" id="autoscroll" checked style="width:auto"> 自動捲動到最新
+      </label>
+      <div id="transcript"></div>
+    </section>
+    <section id="summaryPane" hidden>
+      <div class="bar" style="margin:0 0 10px">
+        <button id="runSummary" class="primary">產生會議整理</button>
+        <button id="runClean">清理逐字稿（分段、修正）</button>
+        <button id="cancel" hidden>取消</button>
+        <button id="copySummary">複製結果</button>
+      </div>
+      <div id="summaryStatus" class="muted"></div>
+      <div id="summary"></div>
+    </section>
+  </main>
+  <script type="module" src="viewer.js"></script>
+</body></html>

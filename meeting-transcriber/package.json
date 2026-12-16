@@ -1,0 +1,15 @@
+{
+  "name": "meeting-transcriber",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Chrome extension: English transcript of virtual meetings + Claude summary",
+  "scripts": {
+    "build": "esbuild src/summarize.js --bundle --format=esm --platform=browser --target=chrome116 --minify --outfile=extension/lib/summarize.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}

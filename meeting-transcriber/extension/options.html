@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>會議逐字稿・設定</title><link rel="stylesheet" href="common.css">
+<style> body { max-width: 640px; margin: 24px auto; padding: 0 16px; } h2 { margin-top: 28px; font-size: 16px; border-bottom: 1px solid var(--line); padding-bottom: 4px; } #saved { margin-left: 10px; } </style>
+</head><body>
+  <h1>會議逐字稿・設定</h1>
+  <p class="muted">API key 只存在這台電腦的 Chrome（chrome.storage.local），只會送到你填的 API 位址。</p>
+
+  <h2>1. 語音辨識（產生英文逐字稿）</h2>
+  <label for="sttApiKey">API key</label>
+  <input id="sttApiKey" type="password" placeholder="sk-...">
+  <div class="hint">預設使用 OpenAI 的語音轉文字 API。也可改用任何 OpenAI 相容的 /audio/transcriptions 服務（例如 Groq 的 whisper-large-v3）。</div>
+  <label for="sttBaseUrl">API 位址</label>
+  <input id="sttBaseUrl" placeholder="https://api.openai.com/v1">
+  <label for="sttModel">模型</label>
+  <input id="sttModel" list="sttModels">
+  <datalist id="sttModels">
+    <option value="gpt-4o-transcribe"><option value="gpt-4o-mini-transcribe"><option value="whisper-1"><option value="whisper-large-v3">
+  </datalist>
+  <label for="chunkSeconds">每段長度（秒）</label>
+  <input id="chunkSeconds" type="number" min="5" max="120">
+  <div class="hint">越短越即時，但句子在段落交界被切斷的機會越多。建議 15–30 秒。</div>
+  <label for="silenceThreshold">靜音門檻（0 = 不略過）</label>
+  <input id="silenceThreshold" type="number" step="0.001" min="0">
+  <div class="hint">音量低於此值的片段不送辨識，避免靜音時產生「Thank you.」之類的幻覺文字。</div>
+
+  <h2>2. Claude 整理</h2>
+  <label for="anthropicApiKey">Anthropic API key</label>
+  <input id="anthropicApiKey" type="password" placeholder="sk-ant-...">
+  <div class="hint">到 console.anthropic.com → API Keys 建立。</div>
+  <label for="claudeModel">模型</label>
+  <select id="claudeModel">
+    <option value="claude-opus-5-5">Claude Opus 5.5（預設，品質最好）</option>
+    <option value="claude-sonnet-5-5">Claude Sonnet 5.5（較快、較便宜）</option>
+    <option value="claude-haiku-5-5">Claude Haiku 5.5（最便宜）</option>
+  </select>
+  <label for="summaryLanguage">整理語言</label>
+  <select id="summaryLanguage">
+    <option value="zh-TW">繁體中文（專有名詞保留英文）</option>
+    <option value="en">English</option>
+    <option value="bilingual">中英對照</option>
+  </select>
+
+  <p><button id="save" class="primary">儲存</button><span id="saved" class="muted"></span></p>
+  <script type="module" src="options.js"></script>
+</body></html>

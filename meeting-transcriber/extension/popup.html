@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><link rel="stylesheet" href="common.css">
+<style>
+  body { width: 300px; padding: 14px; }
+  h1 { font-size: 15px; margin: 0 0 8px; }
+  .row { display: flex; gap: 8px; margin-top: 10px; }
+  .row button { flex: 1; }
+  #status { min-height: 20px; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--rec); margin-right:6px; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+</style></head>
+<body>
+  <h1>會議逐字稿</h1>
+  <div id="status" class="muted">載入中…</div>
+  <div class="row">
+    <button id="start" class="primary">開始擷取此分頁</button>
+    <button id="stop" class="danger" hidden>停止</button>
+  </div>
+  <div class="row">
+    <button id="viewer">開啟逐字稿面板</button>
+    <button id="options">設定</button>
+  </div>
+  <div id="error" class="error"></div>
+  <script type="module" src="popup.js"></script>
+</body></html>

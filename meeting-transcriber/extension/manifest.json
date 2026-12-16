@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Meeting Transcriber 會議逐字稿",
+  "version": "1.0.0",
+  "description": "擷取分頁中視訊會議／線上課程的聲音，即時產生英文逐字稿，並用 Claude 整理成會議重點。",
+  "minimum_chrome_version": "116",
+  "permissions": ["tabCapture", "offscreen", "storage", "activeTab"],
+  "host_permissions": ["https://api.openai.com/*", "https://api.anthropic.com/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "會議逐字稿" },
+  "options_page": "options.html"
+}
