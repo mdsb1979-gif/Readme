@@ -16,6 +16,7 @@
   <h2>1. 語音辨識（聲音 → 英文逐字稿）</h2>
   <div class="presets"><span class="muted">快速套用：</span>
     <button data-stt="speaches">本機 Speaches（faster-whisper）</button>
+    <button data-stt="lmstudio">本機 LM Studio</button>
     <button data-stt="whispercpp">本機 whisper.cpp</button>
     <button data-stt="openai">OpenAI 雲端</button>
   </div>
@@ -23,7 +24,12 @@
   <input id="sttBaseUrl" placeholder="http://localhost:8000/v1">
   <div class="hint">任何 OpenAI 相容的 <code>/audio/transcriptions</code> 服務。填到 <code>/v1</code> 為止。</div>
   <label for="sttModel">模型</label>
-  <input id="sttModel">
+  <div class="inline">
+    <input id="sttModel" list="sttModels">
+    <button id="loadSttModels" type="button">讀取模型清單</button>
+  </div>
+  <datalist id="sttModels"></datalist>
+  <div id="sttTest" class="hint"></div>
   <div class="hint">whisper.cpp 會忽略這個欄位（模型在啟動伺服器時指定）。</div>
   <label for="sttApiKey">API key（本機伺服器通常留空）</label>
   <input id="sttApiKey" type="password">
