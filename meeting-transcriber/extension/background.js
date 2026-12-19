@@ -31,9 +31,9 @@ async function closeOffscreen() {
   if (await hasOffscreen()) await chrome.offscreen.closeDocument();
 }
 
-function setBadge(on) {
-  chrome.action.setBadgeText({ text: on ? "REC" : "" });
-  chrome.action.setBadgeBackgroundColor({ color: "#d93025" });
+function setBadge(on, finishing = false) {
+  chrome.action.setBadgeText({ text: on ? (finishing ? "…" : "REC") : "" });
+  chrome.action.setBadgeBackgroundColor({ color: finishing ? "#e37400" : "#d93025" });
 }
 
 async function startCapture(tab) {
@@ -43,14 +43,17 @@ async function startCapture(tab) {
     throw new Error("使用 OpenAI 語音辨識需要 API key，請到「設定」填入。");
   }
   const { state } = await chrome.storage.local.get("state");
-  if (state?.recording) throw new Error("已經在錄製中。");
+  if (state?.recording || (await hasOffscreen())) {
+    throw new Error(state?.progress?.phase === "recording" ? "已經在錄製中。" : "上一場還在轉換逐字稿，請等「全部完成」後再開始。");
+  }
 
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
   await ensureOffscreen();
 
   const startedAt = Date.now();
   await update(() => ({
-    state: { recording: true, tabId: tab.id, tabTitle: tab.title || "", startedAt, pending: 0, error: "" },
+    state: { recording: true, tabId: tab.id, tabTitle: tab.title || "", startedAt, error: "",
+             progress: { phase: "recording", recorded: 0, silent: 0, done: 0, failed: 0, queued: 0, doneUntilMs: 0 } },
     segments: [],
     summary: { text: "", mode: "", updatedAt: 0 },
   }));
@@ -62,7 +65,7 @@ async function stopCapture() {
   if (await hasOffscreen()) {
     await chrome.runtime.sendMessage({ target: "offscreen", type: "stop" });
   } else {
-    await update(({ state }) => ({ state: { ...state, recording: false, pending: 0 } }));
+    await update(({ state }) => ({ state: { ...state, recording: false, progress: { ...(state.progress || {}), phase: "done" } } }));
     setBadge(false);
   }
 }
@@ -84,14 +87,28 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           return { segments };
         });
         return { ok: true };
-      case "pending":
-        await update(({ state }) => ({ state: { ...state, pending: msg.pending } }));
+      case "progress":
+        await update(({ state }) => ({
+          state: {
+            ...state,
+            progress: msg.progress,
+            // when recording ended (transcription may keep going after this)
+            recordingEndedAt: msg.progress.phase !== "recording" ? state.recordingEndedAt || Date.now() : undefined,
+          },
+        }));
+        if (msg.progress.phase !== "done") setBadge(true, msg.progress.phase !== "recording");
+        return { ok: true };
+      case "retry":
+      case "abort":
+      case "finish":
+        if (await hasOffscreen()) await chrome.runtime.sendMessage({ target: "offscreen", type: msg.type });
         return { ok: true };
       case "error":
         await update(({ state }) => ({ state: { ...state, error: msg.error } }));
         return { ok: true };
       case "stopped":
-        await update(({ state }) => ({ state: { ...state, recording: false, pending: 0, stoppedAt: Date.now() } }));
+        await update(({ state }) => ({ state: { ...state, recording: false, stoppedAt: Date.now(), recordingEndedAt: state.recordingEndedAt || Date.now(),
+                   progress: { ...(state.progress || {}), phase: "done", queued: 0, current: null, failedList: [] } } }));
         setBadge(false);
         await closeOffscreen();
         return { ok: true };
@@ -105,7 +122,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 // If the service worker restarted after Chrome was closed mid-recording, clear the stale flag.
 chrome.runtime.onStartup.addListener(async () => {
   if (!(await hasOffscreen())) {
-    await update(({ state }) => ({ state: { ...state, recording: false, pending: 0 } }));
+    await update(({ state }) => ({ state: { ...state, recording: false, progress: { ...(state.progress || {}), phase: "done" } } }));
     setBadge(false);
   }
 });

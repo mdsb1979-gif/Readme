@@ -57,11 +57,11 @@
     <input id="localBaseUrl" placeholder="http://localhost:11434/v1">
     <label for="localModel">模型</label>
     <div class="inline">
-      <input id="localModel" list="localModels" placeholder="例如 qwen3:14b、gemma3:12b">
-      <button id="loadModels" type="button">讀取模型清單</button>
+      <select id="localModel"><option value="">（讀取中…）</option></select>
+      <button id="loadModels" type="button" title="重新讀取伺服器上的模型">↻ 重新整理</button>
     </div>
-    <datalist id="localModels"></datalist>
     <div id="localTest" class="hint"></div>
+    <div class="hint">清單來自伺服器上已下載的模型。LM Studio 請先在 Developer 分頁啟動伺服器；新下載的模型按「↻ 重新整理」。</div>
     <label for="localApiKey">API key（通常留空）</label>
     <input id="localApiKey" type="password">
     <label for="localChunkChars">每次送給模型的逐字稿長度（字元，0 = 不分段）</label>

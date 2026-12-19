@@ -14,14 +14,40 @@
   #summary h2 { font-size: 16px; margin: 18px 0 6px; } #summary h3 { font-size: 14px; margin: 12px 0 4px; }
   #summary ul { padding-left: 20px; margin: 4px 0; } #summary p { margin: 6px 0; }
   .empty { color: var(--muted); text-align: center; margin-top: 40px; }
+  .work { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #f6f8fa; }
+  .work[data-phase=recording] { border-color: #f4b4ae; background: #fdf3f2; }
+  .work[data-phase=finishing] { border-color: #f5cf8c; background: #fff8eb; }
+  .work[data-phase=attention] { border-color: #f4b4ae; background: #fdf3f2; }
+  .work[data-phase=done] { border-color: #9fd3ad; background: #eef8f0; }
+  .work .phase { font-weight: 600; }
+  .work .meter { height: 6px; background: #e1e4e8; border-radius: 3px; overflow: hidden; margin: 6px 0; }
+  .work .meter > div { height: 100%; background: var(--accent); width: 0; transition: width .3s; }
+  .work[data-phase=done] .meter > div { background: #1e8e3e; }
+  .work .counts { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .work .level { display: inline-block; width: 60px; height: 6px; background: #e1e4e8; border-radius: 3px; vertical-align: middle; overflow: hidden; margin-left: 6px; }
+  .work .level > div { height: 100%; background: #1e8e3e; width: 0; }
+  .work .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .work ul { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
+  .note { font-size: 12px; color: #b06000; margin-bottom: 8px; }
 </style></head>
 <body>
   <header>
     <h1 id="title">會議逐字稿</h1>
-    <div id="status" class="muted"></div>
+    <div id="work" class="work" hidden>
+      <div class="phase" id="phase"></div>
+      <div class="meter"><div id="meter"></div></div>
+      <div class="counts" id="counts"></div>
+      <div class="counts" id="lag"></div>
+      <ul id="failedList" hidden></ul>
+      <div class="actions">
+        <button id="stop" class="danger" hidden>停止錄音</button>
+        <button id="retry" hidden>重試失敗的段落</button>
+        <button id="skip" hidden>略過失敗段落並完成</button>
+        <button id="abort" hidden>放棄剩餘轉換</button>
+      </div>
+    </div>
     <div id="error" class="error"></div>
     <div class="bar">
-      <button id="stop" class="danger" hidden>停止擷取</button>
       <button id="copy">複製逐字稿</button>
       <button id="dlTxt">下載逐字稿 .txt</button>
       <button id="dlMd">下載全部 .md</button>
@@ -46,6 +72,7 @@
         <button id="cancel" hidden>取消</button>
         <button id="copySummary">複製結果</button>
       </div>
+      <div id="summaryNote" class="note" hidden></div>
       <div id="summaryStatus" class="muted"></div>
       <div id="summary"></div>
     </section>

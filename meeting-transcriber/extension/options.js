@@ -22,14 +22,19 @@ function toggleProvider() {
   $("claudeBox").hidden = $("llmProvider").value !== "claude";
 }
 
+let savedLocalModel = "";
 (async () => {
-  fill(await getSettings());
+  const settings = await getSettings();
+  savedLocalModel = settings.localModel;
+  populateLocalModels([], savedLocalModel);
+  fill(settings);
   toggleProvider();
+  if (settings.llmProvider === "local") refreshLocalModels(false);
 })();
 
 $("llmProvider").onchange = toggleProvider;
 document.querySelectorAll("[data-stt]").forEach((b) => (b.onclick = () => fill(STT_PRESETS[b.dataset.stt])));
-document.querySelectorAll("[data-llm]").forEach((b) => (b.onclick = () => fill(LLM_PRESETS[b.dataset.llm])));
+document.querySelectorAll("[data-llm]").forEach((b) => (b.onclick = () => { fill(LLM_PRESETS[b.dataset.llm]); refreshLocalModels(); }));
 
 async function ensureHostPermission(url) {
   const origin = new URL(url).origin + "/*";
@@ -52,21 +57,58 @@ $("loadSttModels").onclick = async () => {
   }
 };
 
-$("loadModels").onclick = async () => {
+// Speech / embedding models can't summarize; list them separately so they aren't picked by mistake.
+const NOT_CHAT = /whisper|parakeet|canary|transcri|embed|tts|rerank/i;
+
+function populateLocalModels(models, selected, errorText) {
+  const sel = $("localModel");
+  const opts = [];
+  const chat = models.filter((m) => !NOT_CHAT.test(m));
+  const other = models.filter((m) => NOT_CHAT.test(m));
+  const opt = (value, label = value) => Object.assign(document.createElement("option"), { value, textContent: label });
+  if (!models.length) opts.push(opt("", errorText ? "（無法讀取模型清單）" : "（伺服器上沒有模型）"));
+  else if (!selected) opts.push(opt("", "— 請選擇模型 —"));
+  if (selected && !models.includes(selected)) opts.push(opt(selected, `${selected}（目前設定，伺服器上找不到）`));
+  if (chat.length) {
+    const g = Object.assign(document.createElement("optgroup"), { label: "語言模型" });
+    g.append(...chat.map((m) => opt(m)));
+    opts.push(g);
+  }
+  if (other.length) {
+    const g = Object.assign(document.createElement("optgroup"), { label: "語音／嵌入模型（不能用來整理）" });
+    g.append(...other.map((m) => { const o = opt(m); o.disabled = true; return o; }));
+    opts.push(g);
+  }
+  sel.replaceChildren(...opts);
+  sel.value = selected || "";
+}
+
+// interactive=false on page load: Chrome only lets us ask for a new site permission after a click.
+async function refreshLocalModels(interactive = true) {
   const baseUrl = $("localBaseUrl").value.trim();
-  $("localTest").textContent = "連線中…";
+  const selected = $("localModel").value || savedLocalModel;
+  if (!baseUrl) { populateLocalModels([], selected, true); return; }
+  $("localTest").textContent = "讀取模型清單中…";
   try {
-    if (!(await ensureHostPermission(baseUrl))) throw new Error("未授權存取該位址。");
+    const origin = new URL(baseUrl).origin + "/*";
+    const allowed = interactive === false
+      ? await chrome.permissions.contains({ origins: [origin] })
+      : await ensureHostPermission(baseUrl);
+    if (!allowed) throw new Error("尚未授權存取該位址，請按「↻ 重新整理」。");
     const models = await listModels({ baseUrl, apiKey: $("localApiKey").value.trim() });
-    $("localModels").replaceChildren(...models.map((id) => Object.assign(document.createElement("option"), { value: id })));
-    if (!$("localModel").value && models.length) $("localModel").value = models[0];
-    $("localTest").textContent = models.length
-      ? `✓ 連線成功，找到 ${models.length} 個模型：${models.join("、")}`
-      : "✓ 連線成功，但伺服器沒有回報任何模型（請先下載／載入模型）。";
+    populateLocalModels(models, selected);
+    const n = models.filter((m) => !NOT_CHAT.test(m)).length;
+    $("localTest").textContent = n ? `✓ 已連線，${n} 個語言模型可選。` : "✓ 已連線，但沒有可用的語言模型（請先在 LM Studio／Ollama 下載）。";
   } catch (e) {
+    populateLocalModels([], selected, true);
     $("localTest").textContent = `✗ ${e.message}`;
   }
-};
+}
+
+$("loadModels").onclick = refreshLocalModels;
+$("localBaseUrl").addEventListener("change", refreshLocalModels);
+$("localApiKey").addEventListener("change", refreshLocalModels);
+$("llmProvider").addEventListener("change", () => { if ($("llmProvider").value === "local") refreshLocalModels(); });
 
 $("save").onclick = async () => {
   const settings = {};

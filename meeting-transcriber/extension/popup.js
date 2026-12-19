@@ -16,19 +16,28 @@ async function openViewer() {
 async function render() {
   const { state = {}, segments = [] } = await chrome.storage.local.get(["state", "segments"]);
   const settings = await getSettings();
-  $("start").hidden = !!state.recording;
-  $("stop").hidden = !state.recording;
-  if (state.recording) {
-    $("status").innerHTML = "";
+  const p = state.progress || {};
+  const phase = state.recording ? p.phase || "recording" : "idle";
+  $("start").hidden = state.recording;
+  $("stop").hidden = phase !== "recording";
+  $("status").replaceChildren();
+  if (phase === "recording") {
     const dot = document.createElement("span");
     dot.className = "dot";
-    $("status").append(dot, `錄製中 ${fmtTime(Date.now() - state.startedAt)}・${segments.length} 段`);
+    $("status").append(dot, `錄音中 ${fmtTime(Date.now() - state.startedAt)}・已轉換 ${p.done || 0} 段` +
+      (p.remaining ? `・待轉換 ${p.remaining} 段` : ""));
+  } else if (phase === "finishing") {
+    $("status").textContent = `⏳ 已停止錄音，正在轉換剩餘 ${p.remaining || 0} 段…`;
+  } else if (phase === "attention") {
+    $("status").textContent = `⚠️ 有 ${p.failed} 段轉換失敗，請到逐字稿面板處理。`;
+  } else if (state.startedAt && state.stoppedAt) {
+    $("status").textContent = `✅ 全部完成，共 ${segments.length} 段逐字稿。`;
   } else if (!settings.sttBaseUrl) {
     $("status").textContent = "尚未設定語音辨識伺服器，請先按「設定」。";
   } else {
     $("status").textContent = "在會議分頁按「開始」即可擷取該分頁聲音。";
   }
-  $("error").textContent = state.error || "";
+  $("error").textContent = phase === "idle" ? "" : state.error || "";
 }
 
 $("start").onclick = async () => {

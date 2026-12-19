@@ -38,13 +38,78 @@ function renderTranscript() {
 
 function renderStatus() {
   $("title").textContent = state.tabTitle || "會議逐字稿";
-  $("stop").hidden = !state.recording;
+  const p = state.progress;
+  const work = $("work");
+  if (!p || !state.startedAt) { work.hidden = true; $("summaryNote").hidden = true; return; }
+  work.hidden = false;
+  const phase = p.phase || (state.recording ? "recording" : "done");
+  work.dataset.phase = phase;
+  const now = Date.now();
+  const elapsed = (phase === "recording" ? now : state.recordingEndedAt || state.stoppedAt || now) - state.startedAt;
+  const processed = p.done + p.failed;
+  const remaining = p.remaining || 0;
   const words = segments.reduce((n, s) => n + s.text.split(/\s+/).length, 0);
-  let s = state.recording ? `● 錄製中 ${fmtTime(Date.now() - state.startedAt)}` : state.startedAt ? "已停止" : "";
-  if (segments.length) s += `・${segments.length} 段・約 ${words} 字`;
-  if (state.pending) s += `・辨識中（${state.pending}）`;
-  $("status").textContent = s;
-  $("error").textContent = state.error || "";
+
+  const titles = {
+    recording: `● 錄音中 ${fmtTime(elapsed)}`,
+    finishing: `⏳ 已停止錄音，正在轉換剩餘 ${remaining} 段，請稍候…`,
+    attention: `⚠️ 轉換結束，但有 ${p.failed} 段失敗`,
+    done: `✅ 全部完成：錄音 ${fmtTime(elapsed)}，共 ${segments.length} 段逐字稿・約 ${words} 字`,
+  };
+  $("phase").textContent = titles[phase];
+  if (phase === "recording") {
+    const lv = document.createElement("span");
+    lv.className = "level";
+    lv.title = "目前分頁音量";
+    lv.innerHTML = `<div style="width:${Math.min(100, Math.round((p.level || 0) * 600))}%"></div>`;
+    $("phase").append(lv);
+  }
+
+  const pct = phase === "done" ? 100 : processed + remaining ? Math.round((processed / (processed + remaining)) * 100) : 0;
+  $("meter").style.width = `${pct}%`;
+
+  const parts = [];
+  if (phase === "recording" && p.recordingIndex != null) parts.push(`正在錄第 ${p.recordingIndex + 1} 段`);
+  parts.push(`已錄完 ${p.recorded} 段`, `已轉換 ${p.done} 段`);
+  if (p.queued) parts.push(`排隊中 ${p.queued} 段`);
+  if (p.current) parts.push(`正在轉換第 ${p.current.index + 1} 段（${Math.round((now - p.current.sentAt) / 1000)} 秒）`);
+  if (p.silent) parts.push(`靜音略過 ${p.silent} 段`);
+  if (p.failed) parts.push(`失敗 ${p.failed} 段`);
+  $("counts").textContent = parts.join("・");
+
+  if (phase === "recording" || phase === "finishing") {
+    const lag = Math.max(0, elapsed - (p.doneUntilMs || 0));
+    $("lag").textContent = `逐字稿已轉換到 ${fmtTime(p.doneUntilMs || 0)}` +
+      (phase === "recording" ? `（落後即時約 ${Math.round(lag / 1000)} 秒，正常約為一段的長度）` : "");
+  } else if (phase === "done") {
+    $("lag").textContent = "可以安全地整理或下載了。";
+  } else {
+    $("lag").textContent = "可以重試失敗的段落（例如語音伺服器重新啟動後），或略過它們。";
+  }
+
+  const fl = p.failedList || [];
+  $("failedList").hidden = !fl.length;
+  $("failedList").replaceChildren(...fl.map((f) => {
+    const li = document.createElement("li");
+    li.textContent = `第 ${f.index + 1} 段（${fmtTime(f.startMs)}–${fmtTime(f.endMs)}）：${f.error || "失敗"}`;
+    return li;
+  }));
+
+  $("stop").hidden = phase !== "recording";
+  $("abort").hidden = phase !== "finishing";
+  $("retry").hidden = phase !== "attention";
+  $("skip").hidden = phase !== "attention";
+  $("clear").disabled = !!state.recording;
+  $("error").textContent = phase === "done" ? "" : state.error || "";
+
+  // Warn when summarizing before the transcript is complete.
+  const note = $("summaryNote");
+  note.hidden = phase === "done";
+  note.textContent = phase === "recording"
+    ? "錄音還在進行中：現在整理只會包含目前已轉換的部分。"
+    : phase === "finishing"
+      ? "逐字稿還在轉換中：建議等上方顯示「全部完成」後再整理。"
+      : "有段落轉換失敗：整理結果會缺少那些時間的內容。";
 }
 
 // Small, safe Markdown renderer (headings, lists, bold, paragraphs) — text is escaped first.
@@ -107,7 +172,13 @@ async function flash(btn, text) {
   const old = btn.textContent; btn.textContent = text; setTimeout(() => (btn.textContent = old), 1200);
 }
 
-$("stop").onclick = () => chrome.runtime.sendMessage({ target: "background", type: "stop" });
+const bg = (type) => chrome.runtime.sendMessage({ target: "background", type });
+$("stop").onclick = () => bg("stop");
+$("retry").onclick = () => bg("retry");
+$("skip").onclick = () => bg("finish");
+$("abort").onclick = () => {
+  if (confirm("確定放棄還沒轉換的段落？那些時間的內容將不會出現在逐字稿中。")) bg("abort");
+};
 $("copy").onclick = async () => { await navigator.clipboard.writeText(transcriptText()); flash($("copy"), "已複製 ✓"); };
 $("dlTxt").onclick = () => download(`${baseName()} transcript.txt`, transcriptText(), "text/plain");
 $("dlMd").onclick = () => {
@@ -118,7 +189,7 @@ $("dlMd").onclick = () => {
   download(`${baseName()}.md`, md, "text/markdown");
 };
 $("clear").onclick = async () => {
-  if (state.recording) return alert("請先停止擷取。");
+  if (state.recording) return alert("請等錄音與轉換全部完成後再清除。");
   if (!confirm("確定清除目前的逐字稿與整理結果？（建議先下載）")) return;
   await chrome.storage.local.set({ segments: [], summary: { text: "", mode: "" }, state: { recording: false } });
 };
