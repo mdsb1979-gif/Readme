@@ -227,6 +227,7 @@ async function run(mode) {
         apiKey: settings.localApiKey,
         model: settings.localModel,
         chunkChars: settings.localChunkChars,
+        onReset: () => { summary.text = ""; renderSummary(); },
         onStatus: (t) => ($("summaryStatus").textContent = t),
       });
     } else {
@@ -235,7 +236,8 @@ async function run(mode) {
       result = await claude.summarize({ ...common, apiKey: settings.anthropicApiKey, model: settings.claudeModel });
     }
     $("summaryStatus").textContent =
-      `完成（${result.model}，依據 ${segments.length} 段逐字稿${result.parts > 1 ? `，分 ${result.parts} 部分處理` : ""}）` +
+      `完成（${result.model}，依據 ${segments.length} 段逐字稿${result.parts > 1 ? `，分 ${result.parts} 部分處理` : ""}` +
+      `${result.contextTokens ? `，模型 context ${result.contextTokens} tokens` : ""}）` +
       (result.truncated ? "・有輸出達到長度上限，內容可能不完整" : "");
     await chrome.storage.local.set({ summary: { ...summary, updatedAt: Date.now() } });
   } catch (e) {

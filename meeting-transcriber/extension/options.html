@@ -64,9 +64,10 @@
     <div class="hint">清單來自伺服器上已下載的模型。LM Studio 請先在 Developer 分頁啟動伺服器；新下載的模型按「↻ 重新整理」。</div>
     <label for="localApiKey">API key（通常留空）</label>
     <input id="localApiKey" type="password">
-    <label for="localChunkChars">每次送給模型的逐字稿長度（字元，0 = 不分段）</label>
+    <div id="localCtx" class="hint"></div>
+    <label for="localChunkChars">每次送給模型的逐字稿長度上限（字元，0 = 依模型 context 自動）</label>
     <input id="localChunkChars" type="number" min="0" step="1000">
-    <div class="hint">本機模型的 context 通常不大（Ollama 預設只有幾千 token）。逐字稿超過這個長度時，會先分段做筆記、再合併成最終整理。約 4 個英文字元 ≈ 1 token；12000 字元約 20 分鐘的會議。</div>
+    <div class="hint">建議填 0。逐字稿超過可放入的長度時，會先分段做筆記、再合併成最終整理；若模型仍回報 context 不足，會自動改用更小的分段重試。約 4 個英文字元 ≈ 1 token。</div>
   </fieldset>
 
   <fieldset id="claudeBox">

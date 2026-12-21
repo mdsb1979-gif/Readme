@@ -11,7 +11,7 @@ export const DEFAULT_SETTINGS = {
   localBaseUrl: "http://localhost:11434/v1",
   localModel: "",
   localApiKey: "",
-  localChunkChars: 12000,
+  localChunkChars: 0, // 0 = automatic, from the model's loaded context length
   anthropicApiKey: "",
   claudeModel: "claude-opus-5-5",
   summaryLanguage: "zh-TW",

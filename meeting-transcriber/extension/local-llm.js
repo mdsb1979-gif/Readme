@@ -1,8 +1,13 @@
 // Local LLM backend: any OpenAI-compatible /chat/completions server
 // (Ollama, LM Studio, llama.cpp llama-server, vLLM, LocalAI, Jan …).
-import { SYSTEM, SUMMARY_TASK, CLEAN_TASK, NOTES_TASK, MERGE_INTRO, userPrompt } from "./prompts.js";
+import { SYSTEM, SUMMARY_TASK, CLEAN_TASK, NOTES_TASK, MERGE_INTRO, MERGE_NOTES_TASK, userPrompt } from "./prompts.js";
 
 class LocalLLMError extends Error {}
+
+// Messages servers use when the prompt doesn't fit the loaded context window
+// (LM Studio: "The number of tokens to keep from the initial prompt is greater than the context length").
+const CONTEXT_ERROR = /context (length|window|size)|tokens to keep|n_ctx|maximum context|too many tokens|prompt is too long|exceeds? (the )?(available )?context/i;
+export const isContextError = (e) => CONTEXT_ERROR.test(e?.message || "");
 
 function headers(apiKey) {
   const h = { "Content-Type": "application/json" };
@@ -97,11 +102,18 @@ async function chat({ baseUrl, apiKey, model, prompt, onText, signal }) {
 }
 
 // Split on line boundaries so each part stays under maxChars (timestamps stay with their text).
-function splitTranscript(transcript, maxChars) {
-  if (!maxChars || transcript.length <= maxChars) return [transcript];
+function splitText(text, maxChars) {
+  if (!maxChars || text.length <= maxChars) return [text];
   const parts = [];
   let cur = "";
-  for (const line of transcript.split("\n")) {
+  for (let line of text.split("\n")) {
+    // A single line longer than the limit is cut at word boundaries.
+    while (line.length > maxChars) {
+      const cut = line.lastIndexOf(" ", maxChars) > maxChars / 2 ? line.lastIndexOf(" ", maxChars) : maxChars;
+      if (cur) { parts.push(cur); cur = ""; }
+      parts.push(line.slice(0, cut));
+      line = line.slice(cut).trimStart();
+    }
     if (cur && cur.length + line.length + 1 > maxChars) { parts.push(cur); cur = ""; }
     cur += (cur ? "\n" : "") + line;
   }
@@ -110,18 +122,90 @@ function splitTranscript(transcript, maxChars) {
 }
 
 /**
- * Same contract as the Claude summarize(); long transcripts are processed in parts so they fit
- * the (often small) context window of a local model.
+ * Context window (tokens) the model is currently loaded with, if the server tells us.
+ * LM Studio: /api/v0/models/{id} (loaded_context_length) or /api/v1/models (loaded_instances[].config.context_length).
+ * Ollama: /api/ps (context_length of the running model). Returns null when unknown.
  */
-export async function summarizeLocal({ baseUrl, apiKey, model, language, mode, title, transcript, chunkChars, onText, onStatus, signal }) {
-  const parts = splitTranscript(transcript, Number(chunkChars) || 0);
+export async function getContextLength({ baseUrl, apiKey, model }) {
+  const origin = baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
+  const get = async (path) => {
+    try {
+      const res = await fetch(origin + path, { headers: headers(apiKey), signal: AbortSignal.timeout(4000) });
+      return res.ok ? await res.json() : null;
+    } catch { return null; }
+  };
+  const num = (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
+
+  const v0 = await get(`/api/v0/models/${encodeURIComponent(model)}`);
+  if (v0) {
+    const n = num(v0.loaded_context_length) ?? num(v0.context_length);
+    if (n) return { tokens: n, source: "LM Studio" };
+  }
+  const v1 = await get("/api/v1/models");
+  const list = v1?.models || v1?.data;
+  if (Array.isArray(list)) {
+    const m = list.find((x) => [x.key, x.id, x.model].includes(model) || (x.loaded_instances || []).some((i) => i.id === model));
+    const inst = m?.loaded_instances?.[0];
+    const n = num(inst?.config?.context_length) ?? num(m?.loaded_context_length);
+    if (n) return { tokens: n, source: "LM Studio" };
+  }
+  const ps = await get("/api/ps");
+  if (Array.isArray(ps?.models)) {
+    const m = ps.models.find((x) => x.name === model || x.model === model);
+    const n = num(m?.context_length);
+    if (n) return { tokens: n, source: "Ollama" };
+  }
+  return null;
+}
+
+// How many transcript characters fit in one request. English ASR text is ~4 chars/token; use 3.2
+// to be safe (timestamps, numbers). Keep ~45% of the window free for instructions and the answer;
+// cleaning roughly echoes its input, so it gets a smaller share.
+export function charsForContext(tokens, mode = "summary") {
+  const share = mode === "clean" ? 0.4 : 0.55;
+  return Math.max(1500, Math.floor((tokens * share - 700) * 3.2));
+}
+
+/**
+ * Same contract as the Claude summarize(). Long transcripts are processed in parts that fit the
+ * model's context window; if the server still reports the prompt is too long, the parts are
+ * halved and the run restarts (onReset clears the partial output).
+ */
+export async function summarizeLocal({ baseUrl, apiKey, model, language, mode, title, transcript, chunkChars, onText, onReset, onStatus, signal }) {
+  const ctx = await getContextLength({ baseUrl, apiKey, model });
+  const manual = Number(chunkChars) || 0; // 0 = automatic
+  let limit = ctx ? charsForContext(ctx.tokens, mode) : 12000;
+  if (manual > 0) limit = Math.min(limit, manual);
+  const ctxNote = ctx ? `（模型 context ${ctx.tokens} tokens）` : "";
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const r = await runOnce({ baseUrl, apiKey, model, language, mode, title, transcript, limit, onText, onStatus, signal, ctxNote });
+      return { ...r, contextTokens: ctx?.tokens ?? null, chunkChars: limit };
+    } catch (e) {
+      if (!isContextError(e) || limit <= 1500 || attempt >= 5) {
+        if (isContextError(e)) {
+          throw new LocalLLMError(
+            `模型的 context 太小，連最短的分段都放不下${ctxNote}。請在 LM Studio 的 Developer 分頁把這個模型的 Context Length 調大（建議 16384 以上）後重新載入模型，再試一次。`);
+        }
+        throw e;
+      }
+      limit = Math.max(1500, Math.floor(limit / 2));
+      onReset?.();
+      onStatus?.(`模型 context 不足${ctxNote}，改用較小的分段（每段 ${limit} 字元）重新整理…`);
+    }
+  }
+}
+
+async function runOnce({ baseUrl, apiKey, model, language, mode, title, transcript, limit, onText, onStatus, signal, ctxNote }) {
+  const parts = splitText(transcript, limit);
   let truncated = false;
   const track = (r) => { if (r.finishReason === "length") truncated = true; return r; };
   const base = { baseUrl, apiKey, model, signal };
 
   if (mode === "clean") {
     for (let i = 0; i < parts.length; i++) {
-      if (parts.length > 1) onStatus?.(`清理第 ${i + 1}/${parts.length} 部分…`);
+      if (parts.length > 1) onStatus?.(`清理第 ${i + 1}/${parts.length} 部分${ctxNote}…`);
       if (i > 0) onText("\n\n");
       track(await chat({ ...base, prompt: userPrompt({ title, body: parts[i], task: CLEAN_TASK }), onText }));
     }
@@ -129,18 +213,40 @@ export async function summarizeLocal({ baseUrl, apiKey, model, language, mode, t
   }
 
   if (parts.length === 1) {
+    onStatus?.(`整理中${ctxNote}…`);
     track(await chat({ ...base, prompt: userPrompt({ title, body: transcript, task: SUMMARY_TASK, language }), onText }));
     return { truncated, model, parts: 1 };
   }
 
-  // Map: notes per part. Reduce: one structured summary from all notes.
-  const notes = [];
+  // Map: notes per part.
+  let notes = [];
   for (let i = 0; i < parts.length; i++) {
-    onStatus?.(`逐字稿較長，分段整理中：第 ${i + 1}/${parts.length} 部分…`);
+    onStatus?.(`逐字稿較長，分段整理中：第 ${i + 1}/${parts.length} 部分${ctxNote}…`);
     const r = track(await chat({ ...base, prompt: userPrompt({ title, body: parts[i], task: NOTES_TASK }) }));
     notes.push(`### Part ${i + 1}\n${r.text.trim()}`);
   }
-  onStatus?.("合併各部分，產生最終整理…");
+  // Reduce: while all notes together are still too long, merge neighbouring notes in batches.
+  for (let round = 1; notes.join("\n\n").length > limit && notes.length > 1; round++) {
+    const batches = [];
+    let cur = [];
+    for (const n of notes) {
+      if (cur.length && (cur.join("\n\n") + n).length > limit) { batches.push(cur); cur = []; }
+      cur.push(n);
+    }
+    if (cur.length) batches.push(cur);
+    if (batches.length === notes.length) {
+      // Every note is near the limit on its own; merging pairs keeps the process moving.
+      batches.splice(0, batches.length, ...Array.from({ length: Math.ceil(notes.length / 2) }, (_, k) => notes.slice(k * 2, k * 2 + 2)));
+    }
+    const merged = [];
+    for (let i = 0; i < batches.length; i++) {
+      onStatus?.(`合併筆記（第 ${round} 輪，${i + 1}/${batches.length}）${ctxNote}…`);
+      const r = track(await chat({ ...base, prompt: userPrompt({ title, body: batches[i].join("\n\n"), task: MERGE_NOTES_TASK, tag: "notes" }) }));
+      merged.push(`### Part ${i + 1}\n${r.text.trim()}`);
+    }
+    notes = merged;
+  }
+  onStatus?.(`合併各部分，產生最終整理${ctxNote}…`);
   const prompt = `${MERGE_INTRO}\n\n` + userPrompt({ title, body: notes.join("\n\n"), task: SUMMARY_TASK, language, tag: "notes" });
   track(await chat({ ...base, prompt, onText }));
   return { truncated, model, parts: parts.length };

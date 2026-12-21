@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS, getSettings } from "./settings.js";
-import { listModels } from "./local-llm.js";
+import { listModels, getContextLength, charsForContext } from "./local-llm.js";
 
 const fields = Object.keys(DEFAULT_SETTINGS);
 const $ = (id) => document.getElementById(id);
@@ -99,13 +99,31 @@ async function refreshLocalModels(interactive = true) {
     populateLocalModels(models, selected);
     const n = models.filter((m) => !NOT_CHAT.test(m)).length;
     $("localTest").textContent = n ? `✓ 已連線，${n} 個語言模型可選。` : "✓ 已連線，但沒有可用的語言模型（請先在 LM Studio／Ollama 下載）。";
+    showContext();
   } catch (e) {
     populateLocalModels([], selected, true);
     $("localTest").textContent = `✗ ${e.message}`;
   }
 }
 
+// Shows the context window the selected model is loaded with, and what that means for chunking.
+async function showContext() {
+  const model = $("localModel").value;
+  const el = $("localCtx");
+  if (!model) { el.textContent = ""; return; }
+  const ctx = await getContextLength({ baseUrl: $("localBaseUrl").value.trim(), apiKey: $("localApiKey").value.trim(), model });
+  if (!ctx) {
+    el.textContent = "讀不到這個模型目前載入的 context 長度（模型可能尚未載入）。整理時若遇到 context 不足，會自動縮小分段重試。";
+    return;
+  }
+  const chars = charsForContext(ctx.tokens);
+  const minutes = Math.max(1, Math.round(chars / 900)); // ~150 words/min × ~6 chars/word
+  el.textContent = `目前載入的 context：${ctx.tokens} tokens（${ctx.source}）→ 每段約 ${chars} 字元，約 ${minutes} 分鐘的會議。` +
+    (ctx.tokens < 16384 ? " 建議在 LM Studio 載入模型時把 Context Length 調到 16384 以上，分段較少、整理品質較好。" : "");
+}
+
 $("loadModels").onclick = refreshLocalModels;
+$("localModel").addEventListener("change", showContext);
 $("localBaseUrl").addEventListener("change", refreshLocalModels);
 $("localApiKey").addEventListener("change", refreshLocalModels);
 $("llmProvider").addEventListener("change", () => { if ($("llmProvider").value === "local") refreshLocalModels(); });

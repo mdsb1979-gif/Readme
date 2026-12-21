@@ -131,7 +131,7 @@ bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 **2. 整理逐字稿**
 - 「使用」選 **本機 LLM**。
 - 按「**LM Studio**」→ 按「**讀取模型清單**」→ 選你在步驟 5 載入的 LLM（**不要選到語音模型**）。
-- 「每次送給模型的逐字稿長度」：Context 16384 填 **30000**；32768 填 **60000**。
+- 「每次送給模型的逐字稿長度上限」：填 **0**（自動依模型載入的 context 長度分段）。設定頁會顯示目前讀到的 context。
 - 整理語言選「繁體中文」。
 
 按「**儲存**」。Chrome 若詢問是否允許存取 localhost，按允許。
@@ -156,6 +156,7 @@ bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 | 語音辨識回 404 | 這個伺服器不支援語音辨識 API，改用 4B。 |
 | 「辨識中（N）」數字一直增加 | 電腦跟不上：語音模型換小一點（`small.en`、`base.en`），或設定裡把「每段長度」調到 30 秒。 |
 | 整理時「無法連到 http://localhost:1234」 | LM Studio 伺服器沒開；或打開 Enable CORS。 |
+| 「The number of tokens to keep from the initial prompt is greater than the context length」 | 模型載入的 context 太小。新版會自動縮小分段重試；要更好的結果，在 LM Studio → Developer → 模型設定把 **Context Length** 調到 16384 或 32768，按重新載入（Reload）模型。 |
 | 整理結果很短、漏東西或出現簡體字 | 換大一點的 LLM；或把 LM Studio 的 Context Length 調大，同時調高設定裡的逐字稿長度。 |
 | 整理出現 404 / model not found | 設定裡的 LLM 名稱和 LM Studio 載入的不一樣，按「讀取模型清單」重選。 |
 | 開始擷取後會議沒有聲音 | 按「停止」，重新整理會議分頁後再按「開始」。擷取期間的聲音是由擴充功能轉播給你的。 |

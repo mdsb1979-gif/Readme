@@ -44,6 +44,12 @@ export const MERGE_INTRO = `Below are notes taken from consecutive parts of one 
 Treat them as the full record of the meeting.`;
 
 export function userPrompt({ title, body, task, language, tag = "transcript" }) {
-  const lang = task === CLEAN_TASK || task === NOTES_TASK ? "" : `\n\nOutput language: ${LANG[language] || LANG["zh-TW"]}`;
+  const lang = [CLEAN_TASK, NOTES_TASK, MERGE_NOTES_TASK].includes(task) ? "" : `\n\nOutput language: ${LANG[language] || LANG["zh-TW"]}`;
   return `<meeting_title>${title || "(untitled)"}</meeting_title>\n<${tag}>\n${body}\n</${tag}>\n\n${task}${lang}`;
 }
+
+// Extra reduce step when the notes of all parts are themselves too long for one request.
+export const MERGE_NOTES_TASK = `These are notes from consecutive parts of one meeting. Combine them into a
+single set of English bullet-point notes in chronological order. Keep every fact, number, dosage,
+study name, decision, action item, question and [mm:ss] timestamp; only remove exact repetitions.
+Output only the notes.`;
