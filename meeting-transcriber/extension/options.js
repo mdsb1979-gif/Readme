@@ -55,7 +55,9 @@ $("loadSttModels").onclick = async () => {
     if (!$("sttModel").value && speech.length) $("sttModel").value = speech[0];
     $("sttTest").textContent = `✓ 連線成功：${models.join("、") || "（沒有回報模型）"}。注意：能列出模型不代表支援語音辨識，請用 mac/test-stt.sh 實測。`;
   } catch (e) {
-    $("sttTest").textContent = `✗ ${e.message}`;
+    $("sttTest").textContent = /:8178\b/.test(baseUrl)
+      ? "whisper.cpp 不提供模型清單，也不需要選模型（模型在啟動腳本時已指定）。請直接按「🎤 測試語音辨識」。"
+      : `✗ ${e.message}`;
   }
 };
 

@@ -30,7 +30,11 @@ async function request(baseUrl, path, init) {
     res = await fetch(url, init);
   } catch (e) {
     if (e.name === "AbortError") throw e;
-    throw new LocalLLMError(`無法連到 ${url}。請確認本機模型伺服器已啟動、位址與埠號正確。`);
+    let hint = "請確認本機模型伺服器已啟動、位址與埠號正確。";
+    if (/:1234\b/.test(baseUrl)) hint = "請打開 LM Studio → 左側 Developer 分頁 → 把伺服器開關切到 Running（Status: Running），並載入一個語言模型。";
+    else if (/:11434\b/.test(baseUrl)) hint = "這是 Ollama 的位址；如果你用的是 LM Studio，請按上方「LM Studio」快速套用。若用 Ollama，請確認 Ollama 已開啟。";
+    else if (/:8178\b/.test(baseUrl)) hint = "8178 是語音辨識（whisper.cpp）的位址，不是整理用的 LLM；請按上方「LM Studio」快速套用。";
+    throw new LocalLLMError(`無法連到 ${url}。${hint}`);
   }
   if (!res.ok) throw new LocalLLMError(explainHttp(res.status, await res.text().catch(() => ""), baseUrl));
   return res;
