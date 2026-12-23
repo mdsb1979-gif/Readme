@@ -5,9 +5,9 @@
 set -euo pipefail
 
 PORT=8178
-DATA="$HOME/Library/Application Support/meeting-transcriber"
-MODELS="$DATA/models"
-mkdir -p "$MODELS"
+DATA="${HOME}/Library/Application Support/meeting-transcriber"
+MODELS="${DATA}/models"
+mkdir -p "${MODELS}"
 
 # Apple Silicon（M1/M2/M3/M4…）可以跑較大的模型；Intel Mac 用小一點的。
 if [[ $# -ge 1 ]]; then
@@ -26,39 +26,39 @@ if ! command -v ffmpeg >/dev/null 2>&1; then
 fi
 
 SERVER="$(command -v whisper-server || true)"
-if [[ -z "$SERVER" ]]; then
+if [[ -z "${SERVER}" ]]; then
   echo "▶ 安裝 whisper.cpp…"
   brew install whisper-cpp || true
   SERVER="$(command -v whisper-server || true)"
 fi
-if [[ -z "$SERVER" && -x "$DATA/whisper.cpp/build/bin/whisper-server" ]]; then
-  SERVER="$DATA/whisper.cpp/build/bin/whisper-server"
+if [[ -z "${SERVER}" && -x "${DATA}/whisper.cpp/build/bin/whisper-server" ]]; then
+  SERVER="${DATA}/whisper.cpp/build/bin/whisper-server"
 fi
-if [[ -z "$SERVER" ]]; then
+if [[ -z "${SERVER}" ]]; then
   # Homebrew 版沒有附 whisper-server 時，從原始碼編譯（約 2–5 分鐘）。
   echo "▶ 從原始碼編譯 whisper.cpp…"
   command -v cmake >/dev/null 2>&1 || brew install cmake
-  rm -rf "$DATA/whisper.cpp"
-  git clone --depth 1 https://github.com/ggml-org/whisper.cpp "$DATA/whisper.cpp"
-  cmake -S "$DATA/whisper.cpp" -B "$DATA/whisper.cpp/build" -DCMAKE_BUILD_TYPE=Release
-  cmake --build "$DATA/whisper.cpp/build" -j --config Release --target whisper-server
-  SERVER="$DATA/whisper.cpp/build/bin/whisper-server"
+  rm -rf "${DATA}/whisper.cpp"
+  git clone --depth 1 https://github.com/ggml-org/whisper.cpp "${DATA}/whisper.cpp"
+  cmake -S "${DATA}/whisper.cpp" -B "${DATA}/whisper.cpp/build" -DCMAKE_BUILD_TYPE=Release
+  cmake --build "${DATA}/whisper.cpp/build" -j --config Release --target whisper-server
+  SERVER="${DATA}/whisper.cpp/build/bin/whisper-server"
 fi
 
-FILE="$MODELS/ggml-$MODEL.bin"
-if [[ ! -s "$FILE" ]]; then
-  echo "▶ 下載語音模型 $MODEL（只需第一次）…"
-  curl -L --fail -o "$FILE.part" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$MODEL.bin"
-  mv "$FILE.part" "$FILE"
+FILE="${MODELS}/ggml-${MODEL}.bin"
+if [[ ! -s "${FILE}" ]]; then
+  echo "▶ 下載語音模型 ${MODEL}（只需第一次）…"
+  curl -L --fail -o "${FILE}.part" "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${MODEL}.bin"
+  mv "${FILE}.part" "${FILE}"
 fi
 
-LOG="$HOME/Library/Logs/meeting-transcriber-whisper.log"
-mkdir -p "$(dirname "$LOG")"
+LOG="${HOME}/Library/Logs/meeting-transcriber-whisper.log"
+mkdir -p "$(dirname "${LOG}")"
 
 echo
-echo "✅ 語音辨識伺服器啟動中：http://localhost:$PORT/v1   （模型：$MODEL）"
+echo "✅ 語音辨識伺服器啟動中：http://localhost:${PORT}/v1   （模型：${MODEL}）"
 echo "   使用期間請保持這個視窗開著；按 Control + C 停止。"
-echo "   紀錄檔：$LOG"
+echo "   紀錄檔：${LOG}"
 echo
 
 # If the server stops unexpectedly, start it again; the extension waits and retries meanwhile.
@@ -67,20 +67,20 @@ set +e  # the server exiting must not end this script
 quick_fails=0
 while true; do
   started=$(date +%s)
-  echo "=== $(date '+%F %T') 啟動 whisper-server" >> "$LOG"
-  "$SERVER" -m "$FILE" -l en --host 127.0.0.1 --port "$PORT" \
-    --inference-path /v1/audio/transcriptions --convert 2>&1 | tee -a "$LOG"
+  echo "=== $(date '+%F %T') 啟動 whisper-server" >> "${LOG}"
+  "${SERVER}" -m "${FILE}" -l en --host 127.0.0.1 --port "${PORT}" \
+    --inference-path /v1/audio/transcriptions --convert 2>&1 | tee -a "${LOG}"
   code=${PIPESTATUS[0]}
-  echo "=== $(date '+%F %T') whisper-server 結束（代碼 $code）" >> "$LOG"
+  echo "=== $(date '+%F %T') whisper-server 結束（代碼 ${code}）" >> "${LOG}"
   # Crashing right at startup again and again (port in use, broken model…) won't fix itself.
   if (( $(date +%s) - started < 10 )); then quick_fails=$((quick_fails + 1)); else quick_fails=0; fi
   if (( quick_fails >= 3 )); then
     echo
     echo "❌ whisper-server 連續 3 次一啟動就結束，停止重試。請看上方的錯誤訊息。"
-    echo "   常見原因：埠號 $PORT 已被佔用（另一個視窗已在執行這個腳本？）或模型檔損壞（刪除 $FILE 後重跑）。"
+    echo "   常見原因：埠號 ${PORT} 已被佔用（另一個視窗已在執行這個腳本？）或模型檔損壞（刪除 ${FILE} 後重跑）。"
     exit 1
   fi
   echo
-  echo "⚠️ whisper-server 意外結束（代碼 $code），3 秒後自動重新啟動…（原因請看上方訊息或 $LOG）"
+  echo "⚠️ whisper-server 意外結束（代碼 ${code}），3 秒後自動重新啟動…（原因請看上方訊息或 ${LOG}）"
   sleep 3
 done
