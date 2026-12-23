@@ -46,6 +46,9 @@ export class SttError extends Error {
 // Turns a server answer into a reason the user can act on.
 export function explainSttError(status, body, base) {
   const b = (body || "").slice(0, 300);
+  if (status === 0 && !/:8178\b/.test(base)) {
+    return `無法連到語音辨識伺服器 ${base}。如果你用的是 whisper.cpp（mac/start-whisper.sh），它的位址是 http://localhost:8178/v1：請在「1. 語音辨識」區塊按「本機 whisper.cpp」，再按「儲存」。`;
+  }
   if (status === 0) return `無法連到語音辨識伺服器 ${base}。請確認伺服器已啟動（LM Studio 的 Developer 分頁要是 Running；whisper.cpp 的終端機視窗要開著），位址與埠號正確。`;
   const noApi = /unexpected endpoint|cannot post|no route|unknown (endpoint|route)/i.test(b);
   const modelProblem = /model/i.test(b) && /not found|does not exist|not loaded|no model|unknown model/i.test(b);
