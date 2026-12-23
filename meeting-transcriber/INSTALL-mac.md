@@ -47,11 +47,19 @@
 
 ## 步驟 2：下載擴充功能
 
-1. 用瀏覽器（已登入 GitHub）打開：
-   `https://github.com/mdsb1979-gif/Readme/archive/refs/heads/claude/gracious-bell-05pvnd.zip`
-2. 解壓縮下載的 ZIP，裡面有一個 **`meeting-transcriber`** 資料夾。
-3. 把 `meeting-transcriber` 資料夾**移到你的家目錄**（Finder → 前往 → 家目錄，或按 `⇧⌘H`）。
-   之後的指令都假設它在 `~/meeting-transcriber`。
+在終端機執行：
+
+```bash
+cd ~
+git clone https://github.com/mdsb1979-gif/Readme.git
+cd Readme
+git checkout claude/gracious-bell-05pvnd
+```
+
+（第一次執行 `git` 時，Mac 可能會要求安裝「命令列開發者工具」，按「安裝」即可。）
+
+**之後要更新**：在終端機執行 `cd ~/Readme && git pull`，再到 `chrome://extensions` 對擴充功能按「重新載入」（↻）。
+擴充功能圖示的視窗標題旁會顯示版本號（例如 v1.3.0），可以確認更新成功。
 
 > 這個資料夾載入 Chrome 後**不要搬移或刪除**，否則擴充功能會失效。
 
@@ -61,7 +69,7 @@
 
 1. Chrome 網址列輸入 `chrome://extensions`，按 Enter。
 2. 打開右上角「**開發人員模式**」。
-3. 按「**載入未封裝項目**」，選 `~/meeting-transcriber/extension` 資料夾（是裡面的 `extension`，不是外層）。
+3. 按「**載入未封裝項目**」，選 `~/Readme/meeting-transcriber/extension` 資料夾（是裡面的 `extension`，不是外層）。
 4. 點 Chrome 右上角的拼圖圖示 🧩，把「Meeting Transcriber 會議逐字稿」**釘選**到工具列。
 
 ---
@@ -77,7 +85,7 @@
 3. 到終端機執行（會列出伺服器上的模型名稱）：
 
    ```bash
-   bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:1234/v1 模型名稱
+   bash ~/Readme/meeting-transcriber/mac/test-stt.sh http://localhost:1234/v1 模型名稱
    ```
 
    「模型名稱」第一次可以隨便填，先看腳本列出的模型清單，再用清單裡 whisper 或 parakeet 那一個的名稱重跑一次。
@@ -91,7 +99,7 @@
 在終端機執行：
 
 ```bash
-bash ~/meeting-transcriber/mac/start-whisper.sh large-v3-turbo
+bash ~/Readme/meeting-transcriber/mac/start-whisper.sh large-v3-turbo
 ```
 
 - 第一次會自動安裝 whisper.cpp、下載模型（約 1.6 GB），之後就很快。
@@ -102,7 +110,7 @@ bash ~/meeting-transcriber/mac/start-whisper.sh large-v3-turbo
 想確認的話，開另一個終端機視窗（`⌘ + N`）執行：
 
 ```bash
-bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
+bash ~/Readme/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 ```
 
 ---
@@ -115,7 +123,7 @@ bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 4. 如果之後擴充功能說連不上，到 Developer 分頁的伺服器設定打開 **Enable CORS**。
 
 > **改用 Ollama 也可以**：從 https://ollama.com/download 安裝並開啟一次，然後執行
-> `bash ~/meeting-transcriber/mac/setup-ollama.sh`
+> `bash ~/Readme/meeting-transcriber/mac/setup-ollama.sh`
 > 它會自動完成 Ollama 必要的設定（允許擴充功能連線、加大 context）、重新啟動 Ollama，並依你的記憶體下載合適的模型。
 
 ---
@@ -142,7 +150,7 @@ bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 ## 每次開會前
 
 1. 打開 **LM Studio**，確認 Developer 分頁的伺服器是 Running、LLM（和 4A 的語音模型）已載入。
-2. 如果用 4B：終端機執行 `bash ~/meeting-transcriber/mac/start-whisper.sh large-v3-turbo`，視窗保持開著。
+2. 如果用 4B：終端機執行 `bash ~/Readme/meeting-transcriber/mac/start-whisper.sh large-v3-turbo`，視窗保持開著。
 3. 在 Chrome 打開會議（Meet / Teams / Zoom **網頁版**）→ 點擴充功能圖示 →「**開始擷取此分頁**」。
    擴充功能會先檢查語音辨識伺服器，通過才開始錄音；有問題會直接顯示原因。
 
@@ -165,4 +173,4 @@ bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 | 整理出現 404 / model not found | 設定裡的 LLM 名稱和 LM Studio 載入的不一樣，按「讀取模型清單」重選。 |
 | 開始擷取後會議沒有聲音 | 按「停止」，重新整理會議分頁後再按「開始」。擷取期間的聲音是由擴充功能轉播給你的。 |
 | 錄不到桌面版 Zoom / Teams | 只抓得到 Chrome 分頁的聲音，請用網頁版加入會議。 |
-| Ollama 回 403 | 重新執行 `bash ~/meeting-transcriber/mac/setup-ollama.sh`。 |
+| Ollama 回 403 | 重新執行 `bash ~/Readme/meeting-transcriber/mac/setup-ollama.sh`。 |
