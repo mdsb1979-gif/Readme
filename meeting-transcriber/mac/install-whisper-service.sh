@@ -41,7 +41,9 @@ if lsof -nP -iTCP:${PORT} -sTCP:LISTEN >/dev/null 2>&1; then
 fi
 
 # 3. 寫入 LaunchAgent：登入時啟動（RunAtLoad），結束了就重開（KeepAlive）
-mkdir -p "$(dirname "${PLIST}")" "$(dirname "${LOG}")"
+# whisper-server writes ffmpeg temp files in its working directory; launchd's default is "/" (read-only).
+WORKDIR="${HOME}/Library/Application Support/meeting-transcriber/tmp"
+mkdir -p "$(dirname "${PLIST}")" "$(dirname "${LOG}")" "${WORKDIR}"
 cat > "${PLIST}" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -60,6 +62,7 @@ cat > "${PLIST}" <<PLIST
   </array>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string></dict>
+  <key>WorkingDirectory</key><string>${WORKDIR}</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>10</integer>

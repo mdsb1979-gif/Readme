@@ -58,6 +58,9 @@ export function explainSttError(status, body, base) {
   if (noApi || status === 404 || status === 405) {
     return `這個伺服器沒有語音辨識 API（${base}/audio/transcriptions 回應 HTTP ${status}${b ? `：${b}` : ""}）。LM Studio 可能不提供語音辨識，請改用 whisper.cpp：在終端機執行 meeting-transcriber/mac/start-whisper.sh large-v3-turbo（見 INSTALL-mac.md 步驟 4B），然後到設定按「本機 whisper.cpp」。`;
   }
+  if (/ffmpeg conversion failed/i.test(b)) {
+    return `whisper.cpp 伺服器裡的 ffmpeg 轉檔失敗（HTTP ${status}：${b}）。這是伺服器端的問題：請在終端機執行 cd ~/Readme && git pull，再重新執行一次 bash ~/Readme/meeting-transcriber/mac/install-whisper-service.sh large-v3-turbo。`;
+  }
   if (/wav|format|decode|unsupported|invalid (audio|file)|ffmpeg|riff/i.test(b) || status === 415) {
     return `伺服器無法讀取這種音訊格式（HTTP ${status}：${b}）。請到設定把「送出的音訊格式」設為 WAV。`;
   }

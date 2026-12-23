@@ -73,6 +73,9 @@ echo "   使用期間請保持這個視窗開著；按 Control + C 停止。"
 echo "   紀錄檔：${LOG}"
 echo
 
+# whisper-server writes ffmpeg temp files in the current directory, so run it somewhere writable.
+mkdir -p "${DATA}/tmp" && cd "${DATA}/tmp"
+
 # If the server stops unexpectedly, start it again; the extension waits and retries meanwhile.
 trap 'echo; echo "已停止。"; exit 0' INT TERM
 set +e  # the server exiting must not end this script
