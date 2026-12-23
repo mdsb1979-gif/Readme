@@ -4,6 +4,7 @@ import { testWav, transcribeClip } from "./stt.js";
 
 const fields = Object.keys(DEFAULT_SETTINGS);
 const $ = (id) => document.getElementById(id);
+$("ver").textContent = `v${chrome.runtime.getManifest().version}`;
 
 const STT_PRESETS = {
   speaches: { sttBaseUrl: "http://localhost:8000/v1", sttModel: "Systran/faster-distil-whisper-small.en", sttApiKey: "" },

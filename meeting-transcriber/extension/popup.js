@@ -1,6 +1,7 @@
 import { getSettings, fmtTime } from "./settings.js";
 
 const $ = (id) => document.getElementById(id);
+$("ver").textContent = `v${chrome.runtime.getManifest().version}`;
 
 async function openViewer() {
   const url = chrome.runtime.getURL("viewer.html");
