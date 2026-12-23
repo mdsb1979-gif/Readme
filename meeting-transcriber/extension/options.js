@@ -91,6 +91,11 @@ function populateLocalModels(models, selected, errorText) {
 async function refreshLocalModels(interactive = true) {
   const baseUrl = $("localBaseUrl").value.trim();
   const selected = $("localModel").value || savedLocalModel;
+  if (baseUrl && baseUrl.replace(/\/+$/, "") === $("sttBaseUrl").value.trim().replace(/\/+$/, "")) {
+    populateLocalModels([], selected, true);
+    $("localTest").textContent = "✗ 整理用的位址和語音辨識的位址一樣。整理要連到 LM Studio：請按上方「LM Studio」快速套用（http://localhost:1234/v1）。";
+    return;
+  }
   if (!baseUrl) { populateLocalModels([], selected, true); return; }
   $("localTest").textContent = "讀取模型清單中…";
   try {

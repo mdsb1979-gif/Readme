@@ -19,6 +19,9 @@ function explainHttp(status, body, baseUrl) {
   if (status === 403 && /11434/.test(baseUrl)) {
     return "Ollama 拒絕了來自擴充功能的請求（403）。請設定環境變數 OLLAMA_ORIGINS=chrome-extension://* 後重新啟動 Ollama（見 README）。";
   }
+  if (/File Not Found/i.test(body) || /:8178\b/.test(baseUrl)) {
+    return "這個位址是語音辨識（whisper.cpp）伺服器，不是整理用的 LLM。請在「2. 整理逐字稿」區塊按「LM Studio」快速套用（位址會變成 http://localhost:1234/v1）。";
+  }
   if (status === 404) return `找不到模型或 API 路徑（404）：${body.slice(0, 200)}。請確認模型名稱與 API 位址（通常結尾是 /v1）。`;
   return `本機模型伺服器回應 HTTP ${status}：${body.slice(0, 300)}`;
 }
