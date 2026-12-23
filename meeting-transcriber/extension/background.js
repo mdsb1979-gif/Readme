@@ -1,4 +1,5 @@
 import { getSettings } from "./settings.js";
+import { testWav, transcribeClip } from "./stt.js";
 
 const OFFSCREEN_URL = "offscreen.html";
 
@@ -36,6 +37,37 @@ function setBadge(on, finishing = false) {
   chrome.action.setBadgeBackgroundColor({ color: finishing ? "#e37400" : "#d93025" });
 }
 
+/**
+ * Pre-flight check before recording: sends a short test clip to the speech-to-text server
+ * (proves it is running, has the transcription API, knows the model and accepts the audio).
+ * The local LLM is only checked for a warning, since it isn't needed until summarizing.
+ */
+async function preflight(settings) {
+  const warnings = [];
+  try {
+    await transcribeClip({ settings, blob: testWav(1), filename: "check.wav", signal: AbortSignal.timeout(90000) });
+  } catch (e) {
+    const msg = e.name === "TimeoutError"
+      ? "語音辨識伺服器 90 秒內沒有回應。可能正在載入模型，請稍後再按一次「開始」。"
+      : e.message;
+    return { ok: false, error: `錄音前檢查：語音辨識無法使用，尚未開始錄音。\n${msg}` };
+  }
+  if (settings.llmProvider === "local" && settings.localBaseUrl) {
+    try {
+      const base = settings.localBaseUrl.replace(/\/+$/, "");
+      const res = await fetch(`${base}/models`, { signal: AbortSignal.timeout(4000) });
+      const ids = res.ok ? ((await res.json()).data || []).map((m) => m.id) : [];
+      if (!res.ok) warnings.push(`整理用的本機 LLM 回應 HTTP ${res.status}。`);
+      else if (settings.localModel && !ids.includes(settings.localModel)) {
+        warnings.push(`整理用的模型「${settings.localModel}」不在伺服器上，整理前請到設定重新選擇。`);
+      }
+    } catch {
+      warnings.push(`整理用的本機 LLM（${settings.localBaseUrl}）目前連不上；錄音不受影響，整理前請啟動它。`);
+    }
+  }
+  return { ok: true, warnings };
+}
+
 async function startCapture(tab) {
   const settings = await getSettings();
   if (!settings.sttBaseUrl) throw new Error("請先到「設定」填入語音辨識 API 位址。");
@@ -47,12 +79,17 @@ async function startCapture(tab) {
     throw new Error(state?.progress?.phase === "recording" ? "已經在錄製中。" : "上一場還在轉換逐字稿，請等「全部完成」後再開始。");
   }
 
+  // Check first: a tab-capture stream id is only valid for a few seconds.
+  const check = await preflight(settings);
+  if (!check.ok) throw new Error(check.error);
+
   const streamId = await chrome.tabCapture.getMediaStreamId({ targetTabId: tab.id });
   await ensureOffscreen();
 
   const startedAt = Date.now();
   await update(() => ({
     state: { recording: true, tabId: tab.id, tabTitle: tab.title || "", startedAt, error: "",
+             warnings: check.warnings,
              progress: { phase: "recording", recorded: 0, silent: 0, done: 0, failed: 0, queued: 0, doneUntilMs: 0 } },
     segments: [],
     summary: { text: "", mode: "", updatedAt: 0 },
@@ -76,7 +113,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     switch (msg.type) {
       case "start":
         await startCapture(msg.tab);
-        return { ok: true };
+        return { ok: true, warnings: (await chrome.storage.local.get("state")).state?.warnings || [] };
       case "stop":
         await stopCapture();
         return { ok: true };

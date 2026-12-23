@@ -28,7 +28,7 @@ let finished = false;
 let level = 0;
 let stopping = 0; // recorders told to stop whose final data has not arrived yet
 
-const stats = { recorded: 0, silent: 0, done: 0, failed: 0, doneUntilMs: 0, current: null };
+const stats = { recorded: 0, silent: 0, done: 0, failed: 0, doneUntilMs: 0, current: null, waiting: null };
 
 const send = (type, payload = {}) =>
   chrome.runtime.sendMessage({ target: "background", type, ...payload }).catch(() => {});
@@ -52,6 +52,7 @@ function report() {
       // chunks not yet transcribed: waiting + in flight + recorded but data not yet delivered
       remaining: queue.length + (stats.current ? 1 : 0) + stopping,
       current: stats.current, // { index, startMs, endMs, sentAt } while a chunk is being transcribed
+      waiting: stats.waiting, // { since, attempt, error } while the server is unreachable
       recordingIndex: running && current ? current.index : null,
       recordingSince: running && current ? current.startMs : null,
       doneUntilMs: stats.doneUntilMs,
@@ -182,19 +183,47 @@ async function pump() {
   maybeFinish();
 }
 
+// Waits that a stopped or restarting server gets before a chunk counts as failed (~3 minutes).
+// Later chunks stay queued meanwhile, so nothing is lost if the server comes back.
+const OFFLINE_WAITS = [2, 3, 5, 8, 10, 15, 15, 15, 15, 15, 15, 15, 15, 15, 15];
+let waitCtl = null;
+
+function sleep(seconds) {
+  waitCtl = new AbortController();
+  const signal = waitCtl.signal;
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(resolve, seconds * 1000);
+    signal.addEventListener("abort", () => { clearTimeout(t); reject(new DOMException("aborted", "AbortError")); });
+  });
+}
+
 async function transcribeWithRetry(blob) {
-  let lastErr;
-  for (let attempt = 0; attempt < 3; attempt++) {
-    try {
-      return await transcribe(blob);
-    } catch (e) {
-      lastErr = e;
-      if (e.name === "AbortError") throw e;
-      if (e.status && e.status < 500 && e.status !== 429) break; // bad key etc.: don't retry
-      await new Promise((r) => setTimeout(r, 1500 * (attempt + 1)));
+  let serverErrors = 0;
+  let offline = 0;
+  const since = Date.now();
+  try {
+    for (;;) {
+      try {
+        return await transcribe(blob);
+      } catch (e) {
+        if (e.name === "AbortError") throw e;
+        if (e.status === 0) {
+          // Server unreachable: keep waiting for it to come back.
+          if (offline >= OFFLINE_WAITS.length) throw e;
+          stats.waiting = { since, attempt: offline + 1, error: e.message };
+          report();
+          await sleep(OFFLINE_WAITS[offline++]);
+        } else if (e.status >= 500 || e.status === 429) {
+          if (++serverErrors >= 3) throw e;
+          await sleep(1.5 * serverErrors);
+        } else {
+          throw e; // bad request, wrong model, no API: retrying won't help
+        }
+      }
     }
+  } finally {
+    stats.waiting = null;
   }
-  throw lastErr;
 }
 
 async function transcribe(blob) {
@@ -237,6 +266,7 @@ function abortRemaining() {
   queue.length = 0;
   failedItems.length = 0;
   fetchCtl?.abort();
+  waitCtl?.abort();
   if (running) stop();
   report();
   maybeFinish();

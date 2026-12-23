@@ -87,6 +87,18 @@ function renderStatus() {
     $("lag").textContent = "可以重試失敗的段落（例如語音伺服器重新啟動後），或略過它們。";
   }
 
+  const sw = state.warnings || [];
+  $("startWarn").hidden = !sw.length || phase === "done";
+  $("startWarn").textContent = sw.map((x) => `⚠️ ${x}`).join("\n");
+
+  const w = p.waiting;
+  $("waitWarn").hidden = !w;
+  if (w) {
+    $("waitWarn").textContent =
+      `⚠️ 語音辨識伺服器沒有回應（已 ${Math.round((now - w.since) / 1000)} 秒，第 ${w.attempt} 次重試），會持續重試約 3 分鐘，後面的段落會先排隊、不會遺失。` +
+      `請檢查 whisper.cpp 的終端機視窗是否還開著、是否出現錯誤；伺服器恢復後會自動繼續。`;
+  }
+
   const fl = p.failedList || [];
   $("failedList").hidden = !fl.length;
   $("failedList").replaceChildren(...fl.map((f) => {

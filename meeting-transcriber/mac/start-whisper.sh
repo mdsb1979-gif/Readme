@@ -52,9 +52,35 @@ if [[ ! -s "$FILE" ]]; then
   mv "$FILE.part" "$FILE"
 fi
 
+LOG="$HOME/Library/Logs/meeting-transcriber-whisper.log"
+mkdir -p "$(dirname "$LOG")"
+
 echo
 echo "✅ 語音辨識伺服器啟動中：http://localhost:$PORT/v1   （模型：$MODEL）"
 echo "   使用期間請保持這個視窗開著；按 Control + C 停止。"
+echo "   紀錄檔：$LOG"
 echo
-exec "$SERVER" -m "$FILE" -l en --host 127.0.0.1 --port "$PORT" \
-  --inference-path /v1/audio/transcriptions --convert
+
+# If the server stops unexpectedly, start it again; the extension waits and retries meanwhile.
+trap 'echo; echo "已停止。"; exit 0' INT TERM
+set +e  # the server exiting must not end this script
+quick_fails=0
+while true; do
+  started=$(date +%s)
+  echo "=== $(date '+%F %T') 啟動 whisper-server" >> "$LOG"
+  "$SERVER" -m "$FILE" -l en --host 127.0.0.1 --port "$PORT" \
+    --inference-path /v1/audio/transcriptions --convert 2>&1 | tee -a "$LOG"
+  code=${PIPESTATUS[0]}
+  echo "=== $(date '+%F %T') whisper-server 結束（代碼 $code）" >> "$LOG"
+  # Crashing right at startup again and again (port in use, broken model…) won't fix itself.
+  if (( $(date +%s) - started < 10 )); then quick_fails=$((quick_fails + 1)); else quick_fails=0; fi
+  if (( quick_fails >= 3 )); then
+    echo
+    echo "❌ whisper-server 連續 3 次一啟動就結束，停止重試。請看上方的錯誤訊息。"
+    echo "   常見原因：埠號 $PORT 已被佔用（另一個視窗已在執行這個腳本？）或模型檔損壞（刪除 $FILE 後重跑）。"
+    exit 1
+  fi
+  echo
+  echo "⚠️ whisper-server 意外結束（代碼 $code），3 秒後自動重新啟動…（原因請看上方訊息或 $LOG）"
+  sleep 3
+done

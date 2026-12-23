@@ -144,6 +144,7 @@ bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 1. 打開 **LM Studio**，確認 Developer 分頁的伺服器是 Running、LLM（和 4A 的語音模型）已載入。
 2. 如果用 4B：終端機執行 `bash ~/meeting-transcriber/mac/start-whisper.sh large-v3-turbo`，視窗保持開著。
 3. 在 Chrome 打開會議（Meet / Teams / Zoom **網頁版**）→ 點擴充功能圖示 →「**開始擷取此分頁**」。
+   擴充功能會先檢查語音辨識伺服器，通過才開始錄音；有問題會直接顯示原因。
 
 會後在逐字稿面板 →「AI 整理」→「產生會議整理」，再按「下載全部 .md」保存。
 

@@ -13,7 +13,10 @@ async function openViewer() {
   }
 }
 
+let checking = false;
+
 async function render() {
+  if (checking) return; // keep the "checking" message until the check finishes
   const { state = {}, segments = [] } = await chrome.storage.local.get(["state", "segments"]);
   const settings = await getSettings();
   const p = state.progress || {};
@@ -25,9 +28,9 @@ async function render() {
     const dot = document.createElement("span");
     dot.className = "dot";
     $("status").append(dot, `錄音中 ${fmtTime(Date.now() - state.startedAt)}・已轉換 ${p.done || 0} 段` +
-      (p.remaining ? `・待轉換 ${p.remaining} 段` : ""));
+      (p.remaining ? `・待轉換 ${p.remaining} 段` : "") + (p.waiting ? "・⚠️ 語音伺服器沒有回應，重試中" : ""));
   } else if (phase === "finishing") {
-    $("status").textContent = `⏳ 已停止錄音，正在轉換剩餘 ${p.remaining || 0} 段…`;
+    $("status").textContent = `⏳ 已停止錄音，正在轉換剩餘 ${p.remaining || 0} 段…` + (p.waiting ? "（⚠️ 語音伺服器沒有回應，重試中）" : "");
   } else if (phase === "attention") {
     $("status").textContent = `⚠️ 有 ${p.failed} 段轉換失敗，請到逐字稿面板處理。`;
   } else if (state.startedAt && state.stoppedAt) {
@@ -47,8 +50,13 @@ $("start").onclick = async () => {
     $("error").textContent = "請先切到會議所在的網頁分頁（Meet / Teams / Zoom 網頁版 / YouTube 等）。";
     return;
   }
+  checking = true;
+  $("start").disabled = true;
+  $("status").textContent = "🔍 正在檢查語音辨識伺服器…（模型第一次載入可能要等一下）";
   const res = await chrome.runtime.sendMessage({ target: "background", type: "start", tab: { id: tab.id, title: tab.title } });
-  if (!res?.ok) { $("error").textContent = res?.error || "無法開始擷取"; return; }
+  checking = false;
+  $("start").disabled = false;
+  if (!res?.ok) { render(); $("error").textContent = res?.error || "無法開始擷取"; return; }
   await openViewer();
   render();
 };
