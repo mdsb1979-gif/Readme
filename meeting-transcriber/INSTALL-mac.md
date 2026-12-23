@@ -115,6 +115,17 @@ bash ~/Readme/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisp
 
 ---
 
+### 建議：裝成背景服務（不用再開著終端機視窗）
+
+```bash
+bash ~/Readme/meeting-transcriber/mac/install-whisper-service.sh large-v3-turbo
+```
+
+看到「✅ 已安裝背景服務」後就可以關掉終端機。之後每次登入 Mac 都會自動啟動語音辨識伺服器，當掉也會自動重開。
+移除：`bash ~/Readme/meeting-transcriber/mac/install-whisper-service.sh --uninstall`
+
+---
+
 ## 步驟 5：整理用的 LLM（用你已經有的 LM Studio）
 
 1. LM Studio → 搜尋（🔍 Discover）下載一個 LLM，依步驟 0 的表格選，例如 **Qwen3 14B** 或 **Gemma 3 12B**。Apple Silicon 優先選 **MLX** 版本（較快）。

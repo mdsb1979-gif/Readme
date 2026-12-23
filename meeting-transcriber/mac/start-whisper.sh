@@ -52,8 +52,20 @@ if [[ ! -s "${FILE}" ]]; then
   mv "${FILE}.part" "${FILE}"
 fi
 
+# install-whisper-service.sh only needs the server and model ready, not a running server.
+if [[ -n "${WHISPER_PREPARE_ONLY:-}" ]]; then
+  printf '%s\n%s\n' "${SERVER}" "${FILE}" > "${WHISPER_PREPARE_ONLY}"
+  exit 0
+fi
+
 LOG="${HOME}/Library/Logs/meeting-transcriber-whisper.log"
 mkdir -p "$(dirname "${LOG}")"
+
+if lsof -nP -iTCP:"${PORT}" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "✅ 語音辨識伺服器已經在執行中（http://localhost:${PORT}/v1），不需要再啟動。"
+  echo "   如果你安裝了背景服務（install-whisper-service.sh），它會自己維持運作。"
+  exit 0
+fi
 
 echo
 echo "✅ 語音辨識伺服器啟動中：http://localhost:${PORT}/v1   （模型：${MODEL}）"
