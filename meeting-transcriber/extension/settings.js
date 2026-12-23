@@ -4,6 +4,7 @@ export const DEFAULT_SETTINGS = {
   sttBaseUrl: "http://localhost:8000/v1",
   sttModel: "Systran/faster-distil-whisper-small.en",
   sttApiKey: "",
+  sttFormat: "wav", // "wav" (converted, most compatible) or "webm" (as recorded)
   chunkSeconds: 20,
   silenceThreshold: 0.004,
   // Organizing: "local" = OpenAI-compatible chat server (Ollama, LM Studio, llama.cpp…), "claude" = Anthropic API.

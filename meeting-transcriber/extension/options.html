@@ -33,6 +33,12 @@
   <div class="hint">whisper.cpp 會忽略這個欄位（模型在啟動伺服器時指定）。</div>
   <label for="sttApiKey">API key（本機伺服器通常留空）</label>
   <input id="sttApiKey" type="password">
+  <label for="sttFormat">送出的音訊格式</label>
+  <select id="sttFormat">
+    <option value="wav">WAV 16 kHz（相容性最好，建議）</option>
+    <option value="webm">webm/opus（原始錄音，檔案較小）</option>
+  </select>
+  <p><button id="testStt" type="button">🎤 測試語音辨識</button> <span id="sttResult" class="hint"></span></p>
   <label for="chunkSeconds">每段長度（秒）</label>
   <input id="chunkSeconds" type="number" min="5" max="120">
   <div class="hint">越短越即時，但句子在段落交界被切斷的機會越多。建議 15–30 秒；電腦較慢可調長。</div>

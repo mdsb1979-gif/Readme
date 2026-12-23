@@ -1,5 +1,6 @@
 import { DEFAULT_SETTINGS, getSettings } from "./settings.js";
 import { listModels, getContextLength, charsForContext } from "./local-llm.js";
+import { testWav, transcribeClip } from "./stt.js";
 
 const fields = Object.keys(DEFAULT_SETTINGS);
 const $ = (id) => document.getElementById(id);
@@ -120,6 +121,50 @@ async function showContext() {
   const minutes = Math.max(1, Math.round(chars / 900)); // ~150 words/min × ~6 chars/word
   el.textContent = `目前載入的 context：${ctx.tokens} tokens（${ctx.source}）→ 每段約 ${chars} 字元，約 ${minutes} 分鐘的會議。` +
     (ctx.tokens < 16384 ? " 建議在 LM Studio 載入模型時把 Context Length 調到 16384 以上，分段較少、整理品質較好。" : "");
+}
+
+// Sends a short test clip with the settings currently on the form (saved or not).
+$("testStt").onclick = async () => {
+  const out = $("sttResult");
+  const settings = {
+    sttBaseUrl: $("sttBaseUrl").value.trim(),
+    sttModel: $("sttModel").value.trim(),
+    sttApiKey: $("sttApiKey").value.trim(),
+  };
+  out.textContent = "測試中…（本機模型第一次可能需要載入，請稍候）";
+  try {
+    if (!(await ensureHostPermission(settings.sttBaseUrl))) throw new Error("未授權存取該位址。");
+    let blob = testWav(), filename = "test.wav";
+    if ($("sttFormat").value === "webm") {
+      blob = await recordWebm(blob);
+      filename = "test.webm";
+    }
+    const t0 = Date.now();
+    const text = await transcribeClip({ settings, blob, filename, signal: AbortSignal.timeout(120000) });
+    out.textContent = `✓ 語音辨識可以使用（${((Date.now() - t0) / 1000).toFixed(1)} 秒）。測試音是一段純音，伺服器回應：「${text || "（空白，正常）"}」。記得按「儲存」。`;
+  } catch (e) {
+    out.textContent = e.name === "TimeoutError" ? "✗ 等了 2 分鐘沒有回應。" : `✗ ${e.message}`;
+  }
+};
+
+// Re-encode the WAV test clip as webm/opus, the format MediaRecorder produces.
+async function recordWebm(wav) {
+  const ctx = new AudioContext();
+  const buf = await ctx.decodeAudioData(await wav.arrayBuffer());
+  const dest = ctx.createMediaStreamDestination();
+  const src = ctx.createBufferSource();
+  src.buffer = buf;
+  src.connect(dest);
+  const rec = new MediaRecorder(dest.stream, { mimeType: "audio/webm;codecs=opus" });
+  const parts = [];
+  rec.ondataavailable = (e) => parts.push(e.data);
+  const done = new Promise((r) => (rec.onstop = r));
+  rec.start();
+  src.start();
+  src.onended = () => rec.stop();
+  await done;
+  ctx.close();
+  return new Blob(parts, { type: "audio/webm" });
 }
 
 $("loadModels").onclick = refreshLocalModels;

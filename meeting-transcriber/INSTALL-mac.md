@@ -134,7 +134,8 @@ bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 - 「每次送給模型的逐字稿長度上限」：填 **0**（自動依模型載入的 context 長度分段）。設定頁會顯示目前讀到的 context。
 - 整理語言選「繁體中文」。
 
-按「**儲存**」。Chrome 若詢問是否允許存取 localhost，按允許。
+按「**🎤 測試語音辨識**」確認出現 ✓，再按「**儲存**」。Chrome 若詢問是否允許存取 localhost，按允許。
+「送出的音訊格式」保持 **WAV**（相容性最好）。
 
 ---
 
@@ -149,6 +150,8 @@ bash ~/meeting-transcriber/mac/test-stt.sh http://localhost:8178/v1 whisper-1
 ---
 
 ## 疑難排解
+
+**辨識失敗時，先到設定頁按「🎤 測試語音辨識」**，它會說明具體原因（伺服器沒開、沒有語音辨識 API、模型名稱不對、音訊格式不接受…）。面板上失敗段落的說明也是同樣的內容。
 
 | 狀況 | 處理方式 |
 |---|---|

@@ -1,6 +1,7 @@
 // Runs in the offscreen document: records tab audio in chunks and sends each chunk to
 // a speech-to-text endpoint (OpenAI-compatible /audio/transcriptions).
 // Offscreen documents only have chrome.runtime, so results and progress go to the service worker.
+import { toWav16k, transcribeClip } from "./stt.js";
 //
 // Phases reported to the UI:
 //   recording  – capturing audio; finished chunks are transcribed in the background
@@ -197,37 +198,18 @@ async function transcribeWithRetry(blob) {
 }
 
 async function transcribe(blob) {
-  const fd = new FormData();
-  fd.append("file", blob, "chunk.webm");
-  fd.append("model", settings.sttModel);
-  fd.append("language", "en");
-  fd.append("response_format", "json");
-  // The tail of the previous chunk helps the model continue sentences cut at the boundary.
-  if (lastText) fd.append("prompt", lastText.slice(-300));
-  const base = settings.sttBaseUrl.replace(/\/+$/, "");
+  let audio = blob, filename = "chunk.webm";
+  if ((settings.sttFormat || "wav") === "wav") {
+    try {
+      audio = await toWav16k(blob);
+      filename = "chunk.wav";
+    } catch (e) {
+      console.warn("WAV conversion failed, sending webm", e);
+    }
+  }
   fetchCtl = new AbortController();
-  let res;
-  try {
-    res = await fetch(`${base}/audio/transcriptions`, {
-      method: "POST",
-      headers: settings.sttApiKey ? { Authorization: `Bearer ${settings.sttApiKey}` } : {},
-      body: fd,
-      signal: fetchCtl.signal,
-    });
-  } catch (e) {
-    if (e.name === "AbortError") throw e;
-    const err = new Error(`無法連到語音辨識伺服器 ${base}，請確認已啟動。`);
-    err.status = 0;
-    throw err;
-  }
-  if (!res.ok) {
-    const body = await res.text().catch(() => "");
-    const err = new Error(`HTTP ${res.status} ${body.slice(0, 200)}`);
-    err.status = res.status;
-    throw err;
-  }
-  const data = await res.json();
-  return (data.text || "").trim();
+  // The tail of the previous chunk helps the model continue sentences cut at the boundary.
+  return transcribeClip({ settings, blob: audio, filename, prompt: lastText.slice(-300), signal: fetchCtl.signal });
 }
 
 function stop() {
