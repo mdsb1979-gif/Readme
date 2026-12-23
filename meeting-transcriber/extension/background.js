@@ -42,10 +42,41 @@ function setBadge(on, finishing = false) {
  * (proves it is running, has the transcription API, knows the model and accepts the audio).
  * The local LLM is only checked for a warning, since it isn't needed until summarizing.
  */
+const LOCAL_SPEECH_SERVERS = [
+  { name: "whisper.cpp", patch: { sttBaseUrl: "http://localhost:8178/v1", sttModel: "whisper-1", sttApiKey: "" } },
+  { name: "Speaches", patch: { sttBaseUrl: "http://localhost:8000/v1", sttApiKey: "" } },
+];
+
+async function findLocalSpeechServer(settings) {
+  const current = (settings.sttBaseUrl || "").replace(/\/+$/, "");
+  for (const c of LOCAL_SPEECH_SERVERS) {
+    if (c.patch.sttBaseUrl === current) continue;
+    try {
+      await transcribeClip({ settings: { ...settings, ...c.patch }, blob: testWav(1), filename: "check.wav", signal: AbortSignal.timeout(60000) });
+      return { name: c.name, sttBaseUrl: c.patch.sttBaseUrl, patch: c.patch };
+    } catch {
+      // not running / not a speech server: try the next one
+    }
+  }
+  return null;
+}
+
 async function preflight(settings) {
   const warnings = [];
   try {
-    await transcribeClip({ settings, blob: testWav(1), filename: "check.wav", signal: AbortSignal.timeout(90000) });
+    try {
+      await transcribeClip({ settings, blob: testWav(1), filename: "check.wav", signal: AbortSignal.timeout(90000) });
+    } catch (e) {
+      // Saved address unreachable: try the local speech servers this project sets up, and
+      // switch to the first one that works (saved, so the settings page shows it too).
+      if (e.status !== 0) throw e;
+      const found = await findLocalSpeechServer(settings);
+      if (!found) throw e;
+      warnings.push(`語音辨識原本設定的 ${settings.sttBaseUrl} 連不上，已自動改用 ${found.sttBaseUrl}（${found.name}），並存入設定。`);
+      Object.assign(settings, found.patch);
+      const { settings: saved = {} } = await chrome.storage.local.get("settings");
+      await chrome.storage.local.set({ settings: { ...saved, ...found.patch } });
+    }
   } catch (e) {
     const msg = e.name === "TimeoutError"
       ? "語音辨識伺服器 90 秒內沒有回應。可能正在載入模型，請稍後再按一次「開始」。"

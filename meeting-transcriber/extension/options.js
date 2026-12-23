@@ -181,6 +181,17 @@ $("localBaseUrl").addEventListener("change", refreshLocalModels);
 $("localApiKey").addEventListener("change", refreshLocalModels);
 $("llmProvider").addEventListener("change", () => { if ($("llmProvider").value === "local") refreshLocalModels(); });
 
+let dirty = false;
+document.querySelectorAll("input, select").forEach((el) => el.addEventListener("change", () => {
+  dirty = true;
+  $("saved").textContent = "有尚未儲存的變更";
+}));
+document.querySelectorAll("[data-stt], [data-llm]").forEach((b) => b.addEventListener("click", () => {
+  dirty = true;
+  $("saved").textContent = "有尚未儲存的變更";
+}));
+window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
+
 $("save").onclick = async () => {
   const settings = {};
   for (const f of fields) {
@@ -196,6 +207,7 @@ $("save").onclick = async () => {
     return;
   }
   await chrome.storage.local.set({ settings });
+  dirty = false;
   $("saved").textContent = "已儲存 ✓";
   setTimeout(() => ($("saved").textContent = ""), 2000);
 };
